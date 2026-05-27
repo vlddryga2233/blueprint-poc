@@ -6,9 +6,11 @@ export type {
   DiagramGroup,
   NodeType,
   GroupType,
+  Tier,
   LayoutResult,
   LayoutNode,
   LayoutEdge,
   LayoutGroup,
+  LayoutZone,
   Point,
 } from './types.js';

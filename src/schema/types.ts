@@ -46,6 +46,14 @@ export type DiagramEdge = z.infer<typeof EdgeSchema>;
 // ─── Group ───────────────────────────────────────────────────────────────────
 
 export const GroupTypeSchema = z.enum([
+  // Cloud providers
+  'gcp',
+  'gcp_project',
+  'aws',
+  'aws_account',
+  // External
+  'external_system',
+  // Infrastructure
   'vpc',
   'subnet',
   'namespace',
@@ -117,10 +125,23 @@ export interface LayoutGroup {
   meta?: Record<string, unknown>;
 }
 
+export type Tier = 'external' | 'cloud' | 'internal';
+
+export interface LayoutZone {
+  id: Tier;
+  label: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 export interface LayoutResult {
   width: number;
   height: number;
   nodes: LayoutNode[];
   edges: LayoutEdge[];
   groups: LayoutGroup[];
+  /** Present when the diagram uses the three-tier zoned layout mode */
+  zones?: LayoutZone[];
 }

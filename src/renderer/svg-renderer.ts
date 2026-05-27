@@ -1,4 +1,4 @@
-import type { LayoutResult, LayoutNode, LayoutEdge, LayoutGroup, NodeType, GroupType } from '../schema/index.js';
+import type { LayoutResult, LayoutNode, LayoutEdge, LayoutGroup, LayoutZone, NodeType, GroupType, Tier } from '../schema/index.js';
 
 // ─── Color palettes ───────────────────────────────────────────────────────────
 
@@ -14,6 +14,14 @@ const NODE_COLORS: Record<NodeType, { fill: string; stroke: string; icon: string
 };
 
 const GROUP_COLORS: Record<GroupType, { fill: string; stroke: string }> = {
+  // Cloud providers
+  gcp:             { fill: '#E8F4FD', stroke: '#4285F4' },
+  gcp_project:     { fill: '#F1F8FF', stroke: '#1A73E8' },
+  aws:             { fill: '#FFF3E0', stroke: '#FF9900' },
+  aws_account:     { fill: '#FFF8F0', stroke: '#EC7211' },
+  // External
+  external_system: { fill: '#FFF9C4', stroke: '#F9A825' },
+  // Infrastructure
   vpc:       { fill: '#FEF9C3', stroke: '#CA8A04' },
   subnet:    { fill: '#F0FDF4', stroke: '#16A34A' },
   namespace: { fill: '#EFF6FF', stroke: '#2563EB' },
@@ -121,6 +129,35 @@ function renderEdge(edge: LayoutEdge): string {
 
 // ─── Defs (reusable SVG elements) ────────────────────────────────────────────
 
+const ZONE_COLORS: Record<Tier, { fill: string; label: string; stripe: string }> = {
+  external: { fill: '#FFFBEB', label: '#92400E', stripe: '#FDE68A' },
+  cloud:    { fill: '#EFF6FF', label: '#1E40AF', stripe: '#BFDBFE' },
+  internal: { fill: '#F0FDF4', label: '#14532D', stripe: '#BBF7D0' },
+};
+
+function renderZone(zone: LayoutZone, totalWidth: number, padding: number): string {
+  const colors = ZONE_COLORS[zone.id];
+  // Zone band spans the full canvas width (ignore ELK x — we want swim-lane style)
+  const bx = 0;
+  const by = zone.y + padding;
+  const bw = totalWidth;
+  const bh = zone.height;
+  const labelX = 14;
+  const labelY = by + 22;
+
+  return `
+  <g class="zone" data-tier="${zone.id}">
+    <rect x="${bx}" y="${by}" width="${bw}" height="${bh}"
+      fill="${colors.fill}" />
+    <rect x="${bx}" y="${by}" width="6" height="${bh}"
+      fill="${colors.stripe}" />
+    <text x="${labelX}" y="${labelY}"
+      font-family="monospace" font-size="12" font-weight="700" letter-spacing="2"
+      fill="${colors.label}" opacity="0.7" text-anchor="start"
+    >${escapeXml(zone.label.toUpperCase())}</text>
+  </g>`.trim();
+}
+
 function renderDefs(): string {
   return `
   <defs>
@@ -157,6 +194,13 @@ export function renderSvg(layout: LayoutResult, opts: RenderOptions = {}): strin
 
   // Background
   parts.push(`<rect width="${vw}" height="${vh}" fill="${background}" />`);
+
+  // Zone bands render outside the padding-translate so they span full width
+  if (layout.zones) {
+    for (const zone of layout.zones) {
+      parts.push(renderZone(zone, vw, padding));
+    }
+  }
 
   // Offset group to apply padding
   parts.push(`<g transform="translate(${padding}, ${padding})">`);

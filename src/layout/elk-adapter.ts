@@ -8,8 +8,12 @@ import type {
   LayoutNode,
   LayoutEdge,
   LayoutGroup,
+  LayoutZone,
+  Tier,
   Point,
 } from '../schema/index.js';
+import { inferTiers } from './tier-inference.js';
+import { buildZoneContainers, ZONE_IDS, ZONE_LABELS, ZONE_ORDER_EDGE_IDS } from './zone-builder.js';
 
 // ─── Default dimensions per node type ────────────────────────────────────────
 
@@ -20,7 +24,7 @@ const NODE_DEFAULTS = {
 
 // ─── ELK layout options ───────────────────────────────────────────────────────
 
-const ROOT_LAYOUT_OPTIONS: LayoutOptions = {
+const ROOT_FLAT_OPTIONS: LayoutOptions = {
   'elk.algorithm': 'layered',
   'elk.direction': 'RIGHT',
   'elk.edgeRouting': 'ORTHOGONAL',
@@ -31,7 +35,21 @@ const ROOT_LAYOUT_OPTIONS: LayoutOptions = {
   'elk.spacing.edgeNode': '20',
   'elk.spacing.edgeEdge': '10',
   'elk.padding': '[top=30, left=30, bottom=30, right=30]',
-  // Ensure compound nodes expand to fit children
+  'elk.hierarchyHandling': 'INCLUDE_CHILDREN',
+};
+
+/** Root options when zones are active — stacks zones top-to-bottom */
+const ROOT_ZONED_OPTIONS: LayoutOptions = {
+  'elk.algorithm': 'layered',
+  'elk.direction': 'DOWN',
+  'elk.edgeRouting': 'ORTHOGONAL',
+  'elk.layered.crossingMinimization.strategy': 'LAYER_SWEEP',
+  'elk.layered.nodePlacement.strategy': 'BRANDES_KOEPF',
+  'elk.layered.unnecessaryBendpoints': 'true',
+  'elk.spacing.nodeNode': '60',
+  'elk.spacing.edgeNode': '30',
+  'elk.spacing.edgeEdge': '10',
+  'elk.padding': '[top=20, left=20, bottom=20, right=20]',
   'elk.hierarchyHandling': 'INCLUDE_CHILDREN',
 };
 
@@ -94,40 +112,31 @@ export async function computeLayout(input: DiagramInput): Promise<LayoutResult> 
     input.nodes.map((n) => [n.id, buildElkNode(n)]),
   );
 
-  // Assign nodes to their parent group (or root)
-  const rootChildren: ElkNode[] = [];
-
+  // Assign nodes to their parent group
   for (const node of input.nodes) {
-    const elkNode = nodeMap.get(node.id)!;
     if (node.group) {
       const parent = groupMap.get(node.group);
       if (!parent) throw new Error(`Node "${node.id}" references unknown group "${node.group}"`);
       parent.children = parent.children ?? [];
-      parent.children.push(elkNode);
-    } else {
-      rootChildren.push(elkNode);
+      parent.children.push(nodeMap.get(node.id)!);
     }
   }
 
-  // Assign groups to their parent group (or root) — handles nesting
-  // Process in topological order: parents before children
-  const groupParentMap = new Map<string, string | undefined>(
-    input.groups.map((g) => [g.id, g.parent]),
-  );
-
+  // Assign nested groups to their parent group (topological order)
   const assignedGroups = new Set<string>();
+  const rootLevelGroupElkNodes: ElkNode[] = [];
 
   function assignGroup(groupId: string): void {
     if (assignedGroups.has(groupId)) return;
-    const parentId = groupParentMap.get(groupId);
-    if (parentId) {
-      assignGroup(parentId); // ensure parent is assigned first
-      const parent = groupMap.get(parentId);
-      if (!parent) throw new Error(`Group "${groupId}" references unknown parent "${parentId}"`);
+    const group = input.groups.find((g) => g.id === groupId)!;
+    if (group.parent) {
+      assignGroup(group.parent);
+      const parent = groupMap.get(group.parent);
+      if (!parent) throw new Error(`Group "${groupId}" references unknown parent "${group.parent}"`);
       parent.children = parent.children ?? [];
       parent.children.push(groupMap.get(groupId)!);
     } else {
-      rootChildren.push(groupMap.get(groupId)!);
+      rootLevelGroupElkNodes.push(groupMap.get(groupId)!);
     }
     assignedGroups.add(groupId);
   }
@@ -135,6 +144,14 @@ export async function computeLayout(input: DiagramInput): Promise<LayoutResult> 
   for (const group of input.groups) {
     assignGroup(group.id);
   }
+
+  const ungroupedNodeElkNodes = input.nodes
+    .filter((n) => !n.group)
+    .map((n) => nodeMap.get(n.id)!);
+
+  // ─── Tier inference ────────────────────────────────────────────────────────
+
+  const tierAssignment = inferTiers(input.nodes, input.groups);
 
   // Build ELK edges with optional port hints
   const elkEdges: ElkExtendedEdge[] = input.edges.map((edge) => {
@@ -152,9 +169,7 @@ export async function computeLayout(input: DiagramInput): Promise<LayoutResult> 
         if (!sourceNode.ports.find((p) => p.id === portId)) {
           sourceNode.ports.push({
             id: portId,
-            layoutOptions: {
-              'elk.port.side': PORT_SIDE_MAP[edge.sourcePort],
-            },
+            layoutOptions: { 'elk.port.side': PORT_SIDE_MAP[edge.sourcePort] },
           });
         }
       }
@@ -169,9 +184,7 @@ export async function computeLayout(input: DiagramInput): Promise<LayoutResult> 
         if (!targetNode.ports.find((p) => p.id === portId)) {
           targetNode.ports.push({
             id: portId,
-            layoutOptions: {
-              'elk.port.side': PORT_SIDE_MAP[edge.targetPort],
-            },
+            layoutOptions: { 'elk.port.side': PORT_SIDE_MAP[edge.targetPort] },
           });
         }
       }
@@ -181,11 +194,31 @@ export async function computeLayout(input: DiagramInput): Promise<LayoutResult> 
     return elkEdge;
   });
 
+  // ─── Build ELK graph (flat or zoned) ──────────────────────────────────────
+
+  let rootChildren: ElkNode[];
+  let rootEdges: ElkExtendedEdge[];
+  const isZoned = tierAssignment.hasZonedGroups;
+
+  if (isZoned) {
+    const { zoneNodes, orderingEdges } = buildZoneContainers(
+      tierAssignment,
+      input.groups,
+      nodeMap,
+      groupMap,
+    );
+    rootChildren = zoneNodes;
+    rootEdges = [...elkEdges, ...orderingEdges];
+  } else {
+    rootChildren = [...rootLevelGroupElkNodes, ...ungroupedNodeElkNodes];
+    rootEdges = elkEdges;
+  }
+
   const elkGraph: ElkNode = {
     id: 'root',
-    layoutOptions: ROOT_LAYOUT_OPTIONS,
+    layoutOptions: isZoned ? ROOT_ZONED_OPTIONS : ROOT_FLAT_OPTIONS,
     children: rootChildren,
-    edges: elkEdges,
+    edges: rootEdges,
   };
 
   const result = await elk.layout(elkGraph);
@@ -194,6 +227,10 @@ export async function computeLayout(input: DiagramInput): Promise<LayoutResult> 
 
   const layoutNodes: LayoutNode[] = [];
   const layoutGroups: LayoutGroup[] = [];
+  const layoutZones: LayoutZone[] = [];
+
+  // Zone container IDs are virtual — skip them from layoutGroups
+  const zoneIdSet = new Set(Object.values(ZONE_IDS));
 
   function collectNodes(elkNode: ElkNode, offsetX = 0, offsetY = 0): void {
     const absX = (elkNode.x ?? 0) + offsetX;
@@ -201,6 +238,7 @@ export async function computeLayout(input: DiagramInput): Promise<LayoutResult> 
 
     const domainNode = input.nodes.find((n) => n.id === elkNode.id);
     const domainGroup = input.groups.find((g) => g.id === elkNode.id);
+    const zoneEntry = Object.entries(ZONE_IDS).find(([, v]) => v === elkNode.id);
 
     if (domainNode) {
       layoutNodes.push({
@@ -224,6 +262,16 @@ export async function computeLayout(input: DiagramInput): Promise<LayoutResult> 
         height: elkNode.height ?? 200,
         meta: domainGroup.meta,
       });
+    } else if (zoneEntry) {
+      const [tierId] = zoneEntry;
+      layoutZones.push({
+        id: tierId as Tier,
+        label: ZONE_LABELS[tierId as Tier],
+        x: absX,
+        y: absY,
+        width: elkNode.width ?? 800,
+        height: elkNode.height ?? 200,
+      });
     }
 
     for (const child of elkNode.children ?? []) {
@@ -236,8 +284,9 @@ export async function computeLayout(input: DiagramInput): Promise<LayoutResult> 
   // Build a lookup: node/group id → absolute {x, y} for offset resolution
   const absolutePos = new Map<string, { x: number; y: number }>();
   absolutePos.set('root', { x: 0, y: 0 });
-  for (const n of layoutNodes)  absolutePos.set(n.id, { x: n.x, y: n.y });
-  for (const g of layoutGroups) absolutePos.set(g.id, { x: g.x, y: g.y });
+  for (const n of layoutNodes)   absolutePos.set(n.id, { x: n.x, y: n.y });
+  for (const g of layoutGroups)  absolutePos.set(g.id, { x: g.x, y: g.y });
+  for (const z of layoutZones)   absolutePos.set(ZONE_IDS[z.id], { x: z.x, y: z.y });
 
   // With hierarchyHandling=INCLUDE_CHILDREN, ELK places ALL edges on the root
   // but each edge carries a `container` field indicating the logical owner.
@@ -246,26 +295,26 @@ export async function computeLayout(input: DiagramInput): Promise<LayoutResult> 
 
   function collectEdges(elkNode: ElkNode): void {
     for (const elkEdge of elkNode.edges ?? []) {
+      // Skip virtual zone-ordering edges
+      if (ZONE_ORDER_EDGE_IDS.has(elkEdge.id) || elkEdge.id === '__edge_ext_int') continue;
+
       const domainEdge = input.edges.find((e) => e.id === elkEdge.id);
       if (!domainEdge) continue;
 
-      // Resolve the coordinate offset from the container that owns this edge
       const containerId: string = (elkEdge as any).container ?? 'root';
       const containerPos = absolutePos.get(containerId) ?? { x: 0, y: 0 };
-      const offsetX = containerPos.x;
-      const offsetY = containerPos.y;
 
       const points: Point[] = [];
 
       for (const section of (elkEdge as any).sections ?? []) {
         if (section.startPoint) {
-          points.push({ x: section.startPoint.x + offsetX, y: section.startPoint.y + offsetY });
+          points.push({ x: section.startPoint.x + containerPos.x, y: section.startPoint.y + containerPos.y });
         }
         for (const bp of section.bendPoints ?? []) {
-          points.push({ x: bp.x + offsetX, y: bp.y + offsetY });
+          points.push({ x: bp.x + containerPos.x, y: bp.y + containerPos.y });
         }
         if (section.endPoint) {
-          points.push({ x: section.endPoint.x + offsetX, y: section.endPoint.y + offsetY });
+          points.push({ x: section.endPoint.x + containerPos.x, y: section.endPoint.y + containerPos.y });
         }
       }
 
@@ -279,7 +328,6 @@ export async function computeLayout(input: DiagramInput): Promise<LayoutResult> 
       });
     }
 
-    // Recurse to collect edges from child containers (non-hierarchyHandling fallback)
     for (const child of elkNode.children ?? []) {
       collectEdges(child);
     }
@@ -293,5 +341,6 @@ export async function computeLayout(input: DiagramInput): Promise<LayoutResult> 
     nodes: layoutNodes,
     edges: layoutEdges,
     groups: layoutGroups,
+    zones: layoutZones.length > 0 ? layoutZones : undefined,
   };
 }

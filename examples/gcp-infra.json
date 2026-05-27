@@ -1,0 +1,58 @@
+{
+  "title": "GCP + AWS Infrastructure",
+  "width": 1600,
+  "height": 1000,
+  "groups": [
+    { "id": "gcp",         "label": "Google Cloud Platform", "type": "gcp" },
+    { "id": "proj-core",   "label": "Project: core-platform", "type": "gcp_project", "parent": "gcp" },
+    { "id": "proj-data",   "label": "Project: data-platform",  "type": "gcp_project", "parent": "gcp" },
+    { "id": "aws",         "label": "Amazon Web Services",     "type": "aws" },
+    { "id": "aws-dev",     "label": "Account: dev",            "type": "aws_account",  "parent": "aws" },
+    { "id": "ext",         "label": "External Services",        "type": "external_system" },
+    { "id": "on-prem",     "label": "On-Premise",              "type": "generic" }
+  ],
+  "nodes": [
+    { "id": "internet",  "label": "Internet",         "type": "gateway",      "group": "ext" },
+    { "id": "github",    "label": "GitHub",           "type": "service",      "group": "ext" },
+    { "id": "stripe",    "label": "Stripe API",       "type": "service",      "group": "ext" },
+    { "id": "sendgrid",  "label": "SendGrid",         "type": "service",      "group": "ext" },
+
+    { "id": "lb",        "label": "Cloud Load Balancer","type": "loadbalancer","group": "proj-core" },
+    { "id": "api-gw",    "label": "API Gateway",      "type": "gateway",      "group": "proj-core" },
+    { "id": "auth-svc",  "label": "Auth Service",     "type": "service",      "group": "proj-core" },
+    { "id": "order-svc", "label": "Order Service",    "type": "service",      "group": "proj-core" },
+    { "id": "notify-svc","label": "Notify Service",   "type": "service",      "group": "proj-core" },
+    { "id": "pubsub",    "label": "Cloud Pub/Sub",    "type": "queue",        "group": "proj-core" },
+    { "id": "gcs",       "label": "Cloud Storage",    "type": "storage",      "group": "proj-core" },
+
+    { "id": "bq",        "label": "BigQuery",         "type": "database",     "group": "proj-data" },
+    { "id": "spanner",   "label": "Cloud Spanner",    "type": "database",     "group": "proj-data" },
+    { "id": "dataflow",  "label": "Dataflow",         "type": "function",     "group": "proj-data" },
+
+    { "id": "lambda",    "label": "Lambda (mailer)",  "type": "function",     "group": "aws-dev" },
+    { "id": "s3",        "label": "S3 Backup",        "type": "storage",      "group": "aws-dev" },
+
+    { "id": "legacy-db", "label": "Legacy Oracle DB", "type": "database",     "group": "on-prem" },
+    { "id": "vpn",       "label": "VPN Gateway",      "type": "gateway",      "group": "on-prem" }
+  ],
+  "edges": [
+    { "id": "e01", "source": "internet",   "target": "lb",          "label": "HTTPS" },
+    { "id": "e02", "source": "github",     "target": "api-gw",      "label": "Webhooks" },
+    { "id": "e03", "source": "lb",         "target": "api-gw" },
+    { "id": "e04", "source": "api-gw",     "target": "auth-svc",    "label": "JWT" },
+    { "id": "e05", "source": "api-gw",     "target": "order-svc" },
+    { "id": "e06", "source": "order-svc",  "target": "stripe",      "label": "Payments" },
+    { "id": "e07", "source": "order-svc",  "target": "pubsub" },
+    { "id": "e08", "source": "pubsub",     "target": "notify-svc" },
+    { "id": "e09", "source": "notify-svc", "target": "sendgrid",    "label": "Email" },
+    { "id": "e10", "source": "notify-svc", "target": "lambda" },
+    { "id": "e11", "source": "order-svc",  "target": "spanner",     "label": "Write" },
+    { "id": "e12", "source": "auth-svc",   "target": "spanner" },
+    { "id": "e13", "source": "dataflow",   "target": "bq",          "label": "Stream" },
+    { "id": "e14", "source": "spanner",    "target": "dataflow" },
+    { "id": "e15", "source": "order-svc",  "target": "gcs",         "label": "Receipts" },
+    { "id": "e16", "source": "gcs",        "target": "s3",          "label": "Sync" },
+    { "id": "e17", "source": "api-gw",     "target": "vpn" },
+    { "id": "e18", "source": "vpn",        "target": "legacy-db",   "label": "SQL" }
+  ]
+}
