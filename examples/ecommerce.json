@@ -1,0 +1,66 @@
+{
+  "title": "E-Commerce Platform",
+  "width": 1400,
+  "height": 900,
+  "groups": [
+    { "id": "public",   "label": "Public Zone",   "type": "subnet" },
+    { "id": "private",  "label": "Private Zone",  "type": "subnet" },
+    { "id": "data",     "label": "Data Zone",     "type": "subnet" }
+  ],
+  "nodes": [
+    { "id": "cdn",      "label": "CDN",            "type": "gateway",      "group": "public" },
+    { "id": "waf",      "label": "WAF",            "type": "gateway",      "group": "public" },
+    { "id": "alb",      "label": "Load Balancer",  "type": "loadbalancer", "group": "public" },
+
+    { "id": "web",      "label": "Web Frontend",   "type": "service",      "group": "private" },
+    { "id": "api",      "label": "API Gateway",    "type": "gateway",      "group": "private" },
+    { "id": "auth",     "label": "Auth Service",   "type": "service",      "group": "private" },
+    { "id": "order",    "label": "Order Service",  "type": "service",      "group": "private" },
+    { "id": "product",  "label": "Product Service","type": "service",      "group": "private" },
+    { "id": "cart",     "label": "Cart Service",   "type": "service",      "group": "private" },
+    { "id": "payment",  "label": "Payment Service","type": "service",      "group": "private" },
+    { "id": "notif",    "label": "Notification Svc","type": "service",     "group": "private" },
+    { "id": "search",   "label": "Search Service", "type": "service",      "group": "private" },
+
+    { "id": "mq",       "label": "Message Queue",  "type": "queue",        "group": "private" },
+
+    { "id": "db_users", "label": "Users DB",       "type": "database",     "group": "data" },
+    { "id": "db_orders","label": "Orders DB",      "type": "database",     "group": "data" },
+    { "id": "db_prods", "label": "Products DB",    "type": "database",     "group": "data" },
+    { "id": "cache",    "label": "Redis Cache",    "type": "database",     "group": "data" },
+    { "id": "es",       "label": "Elasticsearch",  "type": "database",     "group": "data" },
+    { "id": "s3",       "label": "Object Storage", "type": "storage",      "group": "data" },
+
+    { "id": "lambda",   "label": "Email Lambda",   "type": "function" },
+    { "id": "monitor",  "label": "Monitoring",     "type": "service" },
+    { "id": "logs",     "label": "Log Aggregator", "type": "service" }
+  ],
+  "edges": [
+    { "id": "e01", "source": "cdn",     "target": "waf",      "label": "HTTPS" },
+    { "id": "e02", "source": "waf",     "target": "alb" },
+    { "id": "e03", "source": "alb",     "target": "web" },
+    { "id": "e04", "source": "alb",     "target": "api" },
+    { "id": "e05", "source": "web",     "target": "api" },
+    { "id": "e06", "source": "api",     "target": "auth",     "label": "JWT" },
+    { "id": "e07", "source": "api",     "target": "order" },
+    { "id": "e08", "source": "api",     "target": "product" },
+    { "id": "e09", "source": "api",     "target": "cart" },
+    { "id": "e10", "source": "api",     "target": "search" },
+    { "id": "e11", "source": "order",   "target": "payment",  "label": "gRPC" },
+    { "id": "e12", "source": "order",   "target": "mq" },
+    { "id": "e13", "source": "payment", "target": "mq" },
+    { "id": "e14", "source": "mq",      "target": "notif" },
+    { "id": "e15", "source": "mq",      "target": "lambda" },
+    { "id": "e16", "source": "auth",    "target": "db_users" },
+    { "id": "e17", "source": "auth",    "target": "cache" },
+    { "id": "e18", "source": "order",   "target": "db_orders" },
+    { "id": "e19", "source": "product", "target": "db_prods" },
+    { "id": "e20", "source": "product", "target": "cache" },
+    { "id": "e21", "source": "cart",    "target": "cache" },
+    { "id": "e22", "source": "search",  "target": "es" },
+    { "id": "e23", "source": "product", "target": "s3",       "label": "images" },
+    { "id": "e24", "source": "web",     "target": "s3",       "label": "assets" },
+    { "id": "e25", "source": "monitor", "target": "api" },
+    { "id": "e26", "source": "monitor", "target": "logs" }
+  ]
+}

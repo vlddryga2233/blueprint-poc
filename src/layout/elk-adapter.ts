@@ -1,0 +1,286 @@
+import ELK from 'elkjs';
+import type { ElkNode, ElkExtendedEdge, LayoutOptions } from 'elkjs';
+import type {
+  DiagramInput,
+  DiagramNode,
+  DiagramGroup,
+  LayoutResult,
+  LayoutNode,
+  LayoutEdge,
+  LayoutGroup,
+  Point,
+} from '../schema/index.js';
+
+// ─── Default dimensions per node type ────────────────────────────────────────
+
+const NODE_DEFAULTS = {
+  width: 140,
+  height: 60,
+} as const;
+
+// ─── ELK layout options ───────────────────────────────────────────────────────
+
+const ROOT_LAYOUT_OPTIONS: LayoutOptions = {
+  'elk.algorithm': 'layered',
+  'elk.direction': 'RIGHT',
+  'elk.edgeRouting': 'ORTHOGONAL',
+  'elk.layered.crossingMinimization.strategy': 'LAYER_SWEEP',
+  'elk.layered.nodePlacement.strategy': 'BRANDES_KOEPF',
+  'elk.layered.unnecessaryBendpoints': 'true',
+  'elk.spacing.nodeNode': '40',
+  'elk.spacing.edgeNode': '20',
+  'elk.spacing.edgeEdge': '10',
+  'elk.padding': '[top=30, left=30, bottom=30, right=30]',
+  // Ensure compound nodes expand to fit children
+  'elk.hierarchyHandling': 'INCLUDE_CHILDREN',
+};
+
+const COMPOUND_LAYOUT_OPTIONS: LayoutOptions = {
+  'elk.algorithm': 'layered',
+  'elk.direction': 'RIGHT',
+  'elk.edgeRouting': 'ORTHOGONAL',
+  'elk.layered.crossingMinimization.strategy': 'LAYER_SWEEP',
+  'elk.spacing.nodeNode': '30',
+  'elk.padding': '[top=40, left=20, bottom=20, right=20]',
+};
+
+// ─── Port direction → ELK port side ──────────────────────────────────────────
+
+const PORT_SIDE_MAP: Record<string, string> = {
+  north: 'NORTH',
+  south: 'SOUTH',
+  east: 'EAST',
+  west: 'WEST',
+};
+
+// ─── Helpers ─────────────────────────────────────────────────────────────────
+
+function makePortId(nodeId: string, side: string): string {
+  return `${nodeId}__port_${side}`;
+}
+
+function buildElkNode(node: DiagramNode): ElkNode {
+  return {
+    id: node.id,
+    width: node.width ?? NODE_DEFAULTS.width,
+    height: node.height ?? NODE_DEFAULTS.height,
+    layoutOptions: {
+      'elk.portConstraints': 'FREE',
+    },
+    ports: [],
+  };
+}
+
+function buildElkGroup(group: DiagramGroup): ElkNode {
+  return {
+    id: group.id,
+    layoutOptions: COMPOUND_LAYOUT_OPTIONS,
+    children: [],
+    edges: [],
+    ports: [],
+  };
+}
+
+// ─── Main adapter ─────────────────────────────────────────────────────────────
+
+export async function computeLayout(input: DiagramInput): Promise<LayoutResult> {
+  const elk = new ELK();
+
+  // Index groups and nodes for quick lookup
+  const groupMap = new Map<string, ElkNode>(
+    input.groups.map((g) => [g.id, buildElkGroup(g)]),
+  );
+  const nodeMap = new Map<string, ElkNode>(
+    input.nodes.map((n) => [n.id, buildElkNode(n)]),
+  );
+
+  // Assign nodes to their parent group (or root)
+  const rootChildren: ElkNode[] = [];
+
+  for (const node of input.nodes) {
+    const elkNode = nodeMap.get(node.id)!;
+    if (node.group) {
+      const parent = groupMap.get(node.group);
+      if (!parent) throw new Error(`Node "${node.id}" references unknown group "${node.group}"`);
+      parent.children = parent.children ?? [];
+      parent.children.push(elkNode);
+    } else {
+      rootChildren.push(elkNode);
+    }
+  }
+
+  // Assign groups to their parent group (or root) — handles nesting
+  // Process in topological order: parents before children
+  const groupParentMap = new Map<string, string | undefined>(
+    input.groups.map((g) => [g.id, g.parent]),
+  );
+
+  const assignedGroups = new Set<string>();
+
+  function assignGroup(groupId: string): void {
+    if (assignedGroups.has(groupId)) return;
+    const parentId = groupParentMap.get(groupId);
+    if (parentId) {
+      assignGroup(parentId); // ensure parent is assigned first
+      const parent = groupMap.get(parentId);
+      if (!parent) throw new Error(`Group "${groupId}" references unknown parent "${parentId}"`);
+      parent.children = parent.children ?? [];
+      parent.children.push(groupMap.get(groupId)!);
+    } else {
+      rootChildren.push(groupMap.get(groupId)!);
+    }
+    assignedGroups.add(groupId);
+  }
+
+  for (const group of input.groups) {
+    assignGroup(group.id);
+  }
+
+  // Build ELK edges with optional port hints
+  const elkEdges: ElkExtendedEdge[] = input.edges.map((edge) => {
+    const elkEdge: ElkExtendedEdge = {
+      id: edge.id,
+      sources: [edge.source],
+      targets: [edge.target],
+    };
+
+    if (edge.sourcePort) {
+      const portId = makePortId(edge.source, edge.sourcePort);
+      const sourceNode = nodeMap.get(edge.source);
+      if (sourceNode) {
+        sourceNode.ports = sourceNode.ports ?? [];
+        if (!sourceNode.ports.find((p) => p.id === portId)) {
+          sourceNode.ports.push({
+            id: portId,
+            layoutOptions: {
+              'elk.port.side': PORT_SIDE_MAP[edge.sourcePort],
+            },
+          });
+        }
+      }
+      elkEdge.sources = [portId];
+    }
+
+    if (edge.targetPort) {
+      const portId = makePortId(edge.target, edge.targetPort);
+      const targetNode = nodeMap.get(edge.target);
+      if (targetNode) {
+        targetNode.ports = targetNode.ports ?? [];
+        if (!targetNode.ports.find((p) => p.id === portId)) {
+          targetNode.ports.push({
+            id: portId,
+            layoutOptions: {
+              'elk.port.side': PORT_SIDE_MAP[edge.targetPort],
+            },
+          });
+        }
+      }
+      elkEdge.targets = [portId];
+    }
+
+    return elkEdge;
+  });
+
+  const elkGraph: ElkNode = {
+    id: 'root',
+    layoutOptions: ROOT_LAYOUT_OPTIONS,
+    children: rootChildren,
+    edges: elkEdges,
+  };
+
+  const result = await elk.layout(elkGraph);
+
+  // ─── Map ELK result back to domain model ─────────────────────────────────
+
+  const layoutNodes: LayoutNode[] = [];
+  const layoutGroups: LayoutGroup[] = [];
+
+  function collectNodes(elkNode: ElkNode, offsetX = 0, offsetY = 0): void {
+    const absX = (elkNode.x ?? 0) + offsetX;
+    const absY = (elkNode.y ?? 0) + offsetY;
+
+    const domainNode = input.nodes.find((n) => n.id === elkNode.id);
+    const domainGroup = input.groups.find((g) => g.id === elkNode.id);
+
+    if (domainNode) {
+      layoutNodes.push({
+        id: elkNode.id,
+        label: domainNode.label,
+        type: domainNode.type ?? 'generic',
+        x: absX,
+        y: absY,
+        width: elkNode.width ?? NODE_DEFAULTS.width,
+        height: elkNode.height ?? NODE_DEFAULTS.height,
+        meta: domainNode.meta,
+      });
+    } else if (domainGroup) {
+      layoutGroups.push({
+        id: elkNode.id,
+        label: domainGroup.label,
+        type: domainGroup.type ?? 'generic',
+        x: absX,
+        y: absY,
+        width: elkNode.width ?? 200,
+        height: elkNode.height ?? 200,
+        meta: domainGroup.meta,
+      });
+    }
+
+    for (const child of elkNode.children ?? []) {
+      collectNodes(child, absX, absY);
+    }
+  }
+
+  collectNodes(result);
+
+  // Collect edges — ELK places edges on the lowest common ancestor container
+  const layoutEdges: LayoutEdge[] = [];
+
+  function collectEdges(elkNode: ElkNode, offsetX = 0, offsetY = 0): void {
+    const absX = (elkNode.x ?? 0) + offsetX;
+    const absY = (elkNode.y ?? 0) + offsetY;
+
+    for (const elkEdge of elkNode.edges ?? []) {
+      const domainEdge = input.edges.find((e) => e.id === elkEdge.id);
+      if (!domainEdge) continue;
+
+      const points: Point[] = [];
+
+      // ELK edge sections carry the start, bend points, and end
+      for (const section of (elkEdge as any).sections ?? []) {
+        if (section.startPoint) {
+          points.push({ x: section.startPoint.x + absX, y: section.startPoint.y + absY });
+        }
+        for (const bp of section.bendPoints ?? []) {
+          points.push({ x: bp.x + absX, y: bp.y + absY });
+        }
+        if (section.endPoint) {
+          points.push({ x: section.endPoint.x + absX, y: section.endPoint.y + absY });
+        }
+      }
+
+      layoutEdges.push({
+        id: elkEdge.id,
+        source: domainEdge.source,
+        target: domainEdge.target,
+        label: domainEdge.label,
+        points,
+        meta: domainEdge.meta,
+      });
+    }
+
+    for (const child of elkNode.children ?? []) {
+      collectEdges(child, absX, absY);
+    }
+  }
+
+  collectEdges(result);
+
+  return {
+    width: result.width ?? input.width,
+    height: result.height ?? input.height,
+    nodes: layoutNodes,
+    edges: layoutEdges,
+    groups: layoutGroups,
+  };
+}
