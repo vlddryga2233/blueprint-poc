@@ -104,6 +104,43 @@ function buildElkGroup(group: DiagramGroup): ElkNode {
   };
 }
 
+// ─── Fallback orthogonal route between two nodes ─────────────────────────────
+// Used when ELK doesn't route a cross-zone edge (SEPARATE_CHILDREN at root).
+// Produces a simple 4-point Z/U-shape based on the dominant axis.
+
+function computeFallbackRoute(src: LayoutNode, tgt: LayoutNode): Point[] {
+  const sx = src.x + src.width / 2;
+  const sy = src.y + src.height / 2;
+  const tx = tgt.x + tgt.width / 2;
+  const ty = tgt.y + tgt.height / 2;
+  const dx = tx - sx;
+  const dy = ty - sy;
+
+  if (Math.abs(dy) >= Math.abs(dx)) {
+    // Source above or below target — exit from bottom/top, enter from top/bottom
+    const exitY  = dy > 0 ? src.y + src.height : src.y;
+    const entryY = dy > 0 ? tgt.y              : tgt.y + tgt.height;
+    const midY   = (exitY + entryY) / 2;
+    return [
+      { x: sx, y: exitY  },
+      { x: sx, y: midY   },
+      { x: tx, y: midY   },
+      { x: tx, y: entryY },
+    ];
+  } else {
+    // Source left or right of target — exit from right/left, enter from left/right
+    const exitX  = dx > 0 ? src.x + src.width : src.x;
+    const entryX = dx > 0 ? tgt.x             : tgt.x + tgt.width;
+    const midX   = (exitX + entryX) / 2;
+    return [
+      { x: exitX,  y: sy },
+      { x: midX,   y: sy },
+      { x: midX,   y: ty },
+      { x: entryX, y: ty },
+    ];
+  }
+}
+
 // ─── Main adapter ─────────────────────────────────────────────────────────────
 
 export async function computeLayout(input: DiagramInput): Promise<LayoutResult> {
@@ -358,6 +395,31 @@ export async function computeLayout(input: DiagramInput): Promise<LayoutResult> 
   }
 
   collectEdges(result);
+
+  // ─── Fallback routing for cross-zone edges ────────────────────────────────
+  // With SEPARATE_CHILDREN at root, ELK does not route edges that cross zone
+  // boundaries. Detect them and compute simple orthogonal paths manually.
+
+  if (isZoned) {
+    const routedIds = new Set(layoutEdges.filter((e) => e.points.length >= 2).map((e) => e.id));
+    const nodeById = new Map(layoutNodes.map((n) => [n.id, n]));
+
+    for (const edge of input.edges) {
+      if (routedIds.has(edge.id)) continue;
+      const src = nodeById.get(edge.source);
+      const tgt = nodeById.get(edge.target);
+      if (!src || !tgt) continue;
+
+      const points = computeFallbackRoute(src, tgt);
+      // Replace the existing (empty-points) entry or push a new one
+      const existing = layoutEdges.find((e) => e.id === edge.id);
+      if (existing) {
+        existing.points = points;
+      } else {
+        layoutEdges.push({ id: edge.id, source: edge.source, target: edge.target, label: edge.label, points, meta: edge.meta });
+      }
+    }
+  }
 
   return {
     width: result.width ?? input.width,
