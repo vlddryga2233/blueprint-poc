@@ -233,29 +233,39 @@ export async function computeLayout(input: DiagramInput): Promise<LayoutResult> 
 
   collectNodes(result);
 
-  // Collect edges — ELK places edges on the lowest common ancestor container
+  // Build a lookup: node/group id → absolute {x, y} for offset resolution
+  const absolutePos = new Map<string, { x: number; y: number }>();
+  absolutePos.set('root', { x: 0, y: 0 });
+  for (const n of layoutNodes)  absolutePos.set(n.id, { x: n.x, y: n.y });
+  for (const g of layoutGroups) absolutePos.set(g.id, { x: g.x, y: g.y });
+
+  // With hierarchyHandling=INCLUDE_CHILDREN, ELK places ALL edges on the root
+  // but each edge carries a `container` field indicating the logical owner.
+  // Edge section coordinates are relative to that container's position.
   const layoutEdges: LayoutEdge[] = [];
 
-  function collectEdges(elkNode: ElkNode, offsetX = 0, offsetY = 0): void {
-    const absX = (elkNode.x ?? 0) + offsetX;
-    const absY = (elkNode.y ?? 0) + offsetY;
-
+  function collectEdges(elkNode: ElkNode): void {
     for (const elkEdge of elkNode.edges ?? []) {
       const domainEdge = input.edges.find((e) => e.id === elkEdge.id);
       if (!domainEdge) continue;
 
+      // Resolve the coordinate offset from the container that owns this edge
+      const containerId: string = (elkEdge as any).container ?? 'root';
+      const containerPos = absolutePos.get(containerId) ?? { x: 0, y: 0 };
+      const offsetX = containerPos.x;
+      const offsetY = containerPos.y;
+
       const points: Point[] = [];
 
-      // ELK edge sections carry the start, bend points, and end
       for (const section of (elkEdge as any).sections ?? []) {
         if (section.startPoint) {
-          points.push({ x: section.startPoint.x + absX, y: section.startPoint.y + absY });
+          points.push({ x: section.startPoint.x + offsetX, y: section.startPoint.y + offsetY });
         }
         for (const bp of section.bendPoints ?? []) {
-          points.push({ x: bp.x + absX, y: bp.y + absY });
+          points.push({ x: bp.x + offsetX, y: bp.y + offsetY });
         }
         if (section.endPoint) {
-          points.push({ x: section.endPoint.x + absX, y: section.endPoint.y + absY });
+          points.push({ x: section.endPoint.x + offsetX, y: section.endPoint.y + offsetY });
         }
       }
 
@@ -269,8 +279,9 @@ export async function computeLayout(input: DiagramInput): Promise<LayoutResult> 
       });
     }
 
+    // Recurse to collect edges from child containers (non-hierarchyHandling fallback)
     for (const child of elkNode.children ?? []) {
-      collectEdges(child, absX, absY);
+      collectEdges(child);
     }
   }
 
