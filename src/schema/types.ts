@@ -136,6 +136,19 @@ export interface LayoutZone {
   height: number;
 }
 
+/** A per-cloud-provider panel inside the cloud zone */
+export interface CloudPanel {
+  /** Top-level cloud group id (e.g. 'gcp', 'aws') */
+  id: string;
+  label: string;
+  providerType: GroupType;
+  isPrimary: boolean;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 export interface LayoutResult {
   width: number;
   height: number;
@@ -144,4 +157,6 @@ export interface LayoutResult {
   groups: LayoutGroup[];
   /** Present when the diagram uses the three-tier zoned layout mode */
   zones?: LayoutZone[];
+  /** Present when the cloud zone contains multiple cloud provider panels */
+  cloudPanels?: CloudPanel[];
 }

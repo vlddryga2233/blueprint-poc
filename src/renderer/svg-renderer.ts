@@ -1,4 +1,4 @@
-import type { LayoutResult, LayoutNode, LayoutEdge, LayoutGroup, LayoutZone, NodeType, GroupType, Tier } from '../schema/index.js';
+import type { LayoutResult, LayoutNode, LayoutEdge, LayoutGroup, LayoutZone, CloudPanel, NodeType, GroupType, Tier } from '../schema/index.js';
 
 // ─── Color palettes ───────────────────────────────────────────────────────────
 
@@ -28,6 +28,18 @@ const GROUP_COLORS: Record<GroupType, { fill: string; stroke: string }> = {
   region:    { fill: '#FDF4FF', stroke: '#9333EA' },
   zone:      { fill: '#FFF7ED', stroke: '#EA580C' },
   generic:   { fill: '#F9FAFB', stroke: '#9CA3AF' },
+};
+
+/** Per-provider colors for cloud panel boxes */
+const CLOUD_PANEL_COLORS: Record<string, { fill: string; stroke: string; label: string }> = {
+  gcp: { fill: '#EAF3FE', stroke: '#4285F4', label: '#1A56D4' },
+  aws: { fill: '#FFF3E0', stroke: '#FF9900', label: '#B45309' },
+};
+
+const ZONE_COLORS: Record<Tier, { fill: string; label: string; stripe: string }> = {
+  external: { fill: '#FFFBEB', label: '#92400E', stripe: '#FDE68A' },
+  cloud:    { fill: '#EFF6FF', label: '#1E40AF', stripe: '#BFDBFE' },
+  internal: { fill: '#F0FDF4', label: '#14532D', stripe: '#BBF7D0' },
 };
 
 // ─── SVG primitives ───────────────────────────────────────────────────────────
@@ -129,19 +141,28 @@ function renderEdge(edge: LayoutEdge): string {
 
 // ─── Defs (reusable SVG elements) ────────────────────────────────────────────
 
-const ZONE_COLORS: Record<Tier, { fill: string; label: string; stripe: string }> = {
-  external: { fill: '#FFFBEB', label: '#92400E', stripe: '#FDE68A' },
-  cloud:    { fill: '#EFF6FF', label: '#1E40AF', stripe: '#BFDBFE' },
-  internal: { fill: '#F0FDF4', label: '#14532D', stripe: '#BBF7D0' },
-};
-
-function renderZone(zone: LayoutZone, totalWidth: number, padding: number): string {
+/**
+ * Renders a full-width horizontal swim-lane band.
+ * When `hasCloudPanels` is true for the cloud tier, the band renders as a plain
+ * background strip (no accent bar or label) because cloud panels provide the
+ * per-provider visual identity.
+ */
+function renderZone(zone: LayoutZone, totalWidth: number, padding: number, hasCloudPanels: boolean): string {
   const colors = ZONE_COLORS[zone.id];
-  // Zone band spans the full canvas width (ignore ELK x — we want swim-lane style)
   const bx = 0;
   const by = zone.y + padding;
   const bw = totalWidth;
   const bh = zone.height;
+
+  if (zone.id === 'cloud' && hasCloudPanels) {
+    // Subtle background only — cloud panels render on top with their own labels
+    return `
+  <g class="zone" data-tier="cloud">
+    <rect x="${bx}" y="${by}" width="${bw}" height="${bh}"
+      fill="${colors.fill}" opacity="0.4" />
+  </g>`.trim();
+  }
+
   const labelX = 14;
   const labelY = by + 22;
 
@@ -155,6 +176,29 @@ function renderZone(zone: LayoutZone, totalWidth: number, padding: number): stri
       font-family="monospace" font-size="12" font-weight="700" letter-spacing="2"
       fill="${colors.label}" opacity="0.7" text-anchor="start"
     >${escapeXml(zone.label.toUpperCase())}</text>
+  </g>`.trim();
+}
+
+/**
+ * Renders a cloud provider panel box (appears inside the cloud zone band).
+ * Each provider (GCP, AWS) gets its own colored rectangle with a header label.
+ */
+function renderCloudPanel(panel: CloudPanel, padding: number): string {
+  const colors = CLOUD_PANEL_COLORS[panel.providerType] ?? { fill: '#EFF6FF', stroke: '#4285F4', label: '#1E40AF' };
+  const r = 10;
+  const px = panel.x + padding;
+  const py = panel.y + padding;
+
+  return `
+  <g class="cloud-panel" data-provider="${escapeXml(panel.providerType)}" data-primary="${panel.isPrimary}">
+    <rect x="${px}" y="${py}" width="${panel.width}" height="${panel.height}"
+      rx="${r}" ry="${r}"
+      fill="${colors.fill}" stroke="${colors.stroke}" stroke-width="2"
+    />
+    <text x="${px + 16}" y="${py + 26}"
+      font-family="monospace" font-size="13" font-weight="700" letter-spacing="1"
+      fill="${colors.label}"
+    >${escapeXml(panel.label)}</text>
   </g>`.trim();
 }
 
@@ -184,6 +228,7 @@ export function renderSvg(layout: LayoutResult, opts: RenderOptions = {}): strin
 
   const vw = layout.width + padding * 2;
   const vh = layout.height + padding * 2;
+  const hasCloudPanels = (layout.cloudPanels?.length ?? 0) > 0;
 
   const parts: string[] = [];
 
@@ -198,7 +243,15 @@ export function renderSvg(layout: LayoutResult, opts: RenderOptions = {}): strin
   // Zone bands render outside the padding-translate so they span full width
   if (layout.zones) {
     for (const zone of layout.zones) {
-      parts.push(renderZone(zone, vw, padding));
+      parts.push(renderZone(zone, vw, padding, hasCloudPanels));
+    }
+  }
+
+  // Cloud provider panels render on top of the cloud zone band, also outside
+  // the padding-translate (their coordinates already include padding offset)
+  if (layout.cloudPanels) {
+    for (const panel of layout.cloudPanels) {
+      parts.push(renderCloudPanel(panel, padding));
     }
   }
 

@@ -12,5 +12,6 @@ export type {
   LayoutEdge,
   LayoutGroup,
   LayoutZone,
+  CloudPanel,
   Point,
 } from './types.js';

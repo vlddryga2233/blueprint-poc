@@ -9,11 +9,12 @@ import type {
   LayoutEdge,
   LayoutGroup,
   LayoutZone,
+  CloudPanel,
   Tier,
   Point,
 } from '../schema/index.js';
 import { inferTiers } from './tier-inference.js';
-import { buildZoneContainers, ZONE_IDS, ZONE_LABELS, ZONE_ORDER_EDGE_IDS } from './zone-builder.js';
+import { buildZoneContainers, ZONE_IDS, ZONE_LABELS, isVirtualEdge, CLOUD_PANEL_PREFIX } from './zone-builder.js';
 
 // ─── Default dimensions per node type ────────────────────────────────────────
 
@@ -38,7 +39,12 @@ const ROOT_FLAT_OPTIONS: LayoutOptions = {
   'elk.hierarchyHandling': 'INCLUDE_CHILDREN',
 };
 
-/** Root options when zones are active — stacks zones top-to-bottom */
+/** Root options when zones are active — stacks zones top-to-bottom.
+ *  SEPARATE_CHILDREN (default — no hierarchyHandling) lets each zone run its own
+ *  layout internally. Cross-zone edges are routed at the root level (zone-boundary
+ *  connections). This is necessary so the cloud zone can use direction:RIGHT for
+ *  side-by-side panel placement without being overridden by the root's DOWN direction.
+ */
 const ROOT_ZONED_OPTIONS: LayoutOptions = {
   'elk.algorithm': 'layered',
   'elk.direction': 'DOWN',
@@ -50,7 +56,6 @@ const ROOT_ZONED_OPTIONS: LayoutOptions = {
   'elk.spacing.edgeNode': '30',
   'elk.spacing.edgeEdge': '10',
   'elk.padding': '[top=20, left=20, bottom=20, right=20]',
-  'elk.hierarchyHandling': 'INCLUDE_CHILDREN',
 };
 
 const COMPOUND_LAYOUT_OPTIONS: LayoutOptions = {
@@ -228,6 +233,7 @@ export async function computeLayout(input: DiagramInput): Promise<LayoutResult> 
   const layoutNodes: LayoutNode[] = [];
   const layoutGroups: LayoutGroup[] = [];
   const layoutZones: LayoutZone[] = [];
+  const layoutCloudPanels: CloudPanel[] = [];
 
   // Zone container IDs are virtual — skip them from layoutGroups
   const zoneIdSet = new Set(Object.values(ZONE_IDS));
@@ -239,6 +245,7 @@ export async function computeLayout(input: DiagramInput): Promise<LayoutResult> 
     const domainNode = input.nodes.find((n) => n.id === elkNode.id);
     const domainGroup = input.groups.find((g) => g.id === elkNode.id);
     const zoneEntry = Object.entries(ZONE_IDS).find(([, v]) => v === elkNode.id);
+    const isPanelNode = elkNode.id.startsWith(CLOUD_PANEL_PREFIX);
 
     if (domainNode) {
       layoutNodes.push({
@@ -272,6 +279,22 @@ export async function computeLayout(input: DiagramInput): Promise<LayoutResult> 
         width: elkNode.width ?? 800,
         height: elkNode.height ?? 200,
       });
+    } else if (isPanelNode) {
+      const groupId = elkNode.id.slice(CLOUD_PANEL_PREFIX.length);
+      const domainProviderGroup = input.groups.find((g) => g.id === groupId);
+      const providerInfo = tierAssignment.cloudProviders.find((cp) => cp.groupId === groupId);
+      if (domainProviderGroup && providerInfo) {
+        layoutCloudPanels.push({
+          id: groupId,
+          label: domainProviderGroup.label,
+          providerType: domainProviderGroup.type,
+          isPrimary: providerInfo.isPrimary,
+          x: absX,
+          y: absY,
+          width: elkNode.width ?? 400,
+          height: elkNode.height ?? 300,
+        });
+      }
     }
 
     for (const child of elkNode.children ?? []) {
@@ -284,9 +307,10 @@ export async function computeLayout(input: DiagramInput): Promise<LayoutResult> 
   // Build a lookup: node/group id → absolute {x, y} for offset resolution
   const absolutePos = new Map<string, { x: number; y: number }>();
   absolutePos.set('root', { x: 0, y: 0 });
-  for (const n of layoutNodes)   absolutePos.set(n.id, { x: n.x, y: n.y });
-  for (const g of layoutGroups)  absolutePos.set(g.id, { x: g.x, y: g.y });
-  for (const z of layoutZones)   absolutePos.set(ZONE_IDS[z.id], { x: z.x, y: z.y });
+  for (const n of layoutNodes)        absolutePos.set(n.id, { x: n.x, y: n.y });
+  for (const g of layoutGroups)       absolutePos.set(g.id, { x: g.x, y: g.y });
+  for (const z of layoutZones)        absolutePos.set(ZONE_IDS[z.id], { x: z.x, y: z.y });
+  for (const p of layoutCloudPanels)  absolutePos.set(`${CLOUD_PANEL_PREFIX}${p.id}`, { x: p.x, y: p.y });
 
   // With hierarchyHandling=INCLUDE_CHILDREN, ELK places ALL edges on the root
   // but each edge carries a `container` field indicating the logical owner.
@@ -296,7 +320,7 @@ export async function computeLayout(input: DiagramInput): Promise<LayoutResult> 
   function collectEdges(elkNode: ElkNode): void {
     for (const elkEdge of elkNode.edges ?? []) {
       // Skip virtual zone-ordering edges
-      if (ZONE_ORDER_EDGE_IDS.has(elkEdge.id) || elkEdge.id === '__edge_ext_int') continue;
+      if (isVirtualEdge(elkEdge.id)) continue;
 
       const domainEdge = input.edges.find((e) => e.id === elkEdge.id);
       if (!domainEdge) continue;
@@ -342,5 +366,6 @@ export async function computeLayout(input: DiagramInput): Promise<LayoutResult> 
     edges: layoutEdges,
     groups: layoutGroups,
     zones: layoutZones.length > 0 ? layoutZones : undefined,
+    cloudPanels: layoutCloudPanels.length > 0 ? layoutCloudPanels : undefined,
   };
 }
