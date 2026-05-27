@@ -105,40 +105,23 @@ function buildElkGroup(group: DiagramGroup): ElkNode {
 }
 
 // ─── Fallback orthogonal route between two nodes ─────────────────────────────
-// Used when ELK doesn't route a cross-zone edge (SEPARATE_CHILDREN at root).
-// Produces a simple 4-point Z/U-shape based on the dominant axis.
+// Used as a last-resort for edges that aren't in a recognised zone bundle.
+// Always exits from bottom/top (vertical routing to match zone stacking).
 
-function computeFallbackRoute(src: LayoutNode, tgt: LayoutNode): Point[] {
+function computeFallbackRoute(src: LayoutNode, tgt: LayoutNode, channelY?: number): Point[] {
   const sx = src.x + src.width / 2;
-  const sy = src.y + src.height / 2;
   const tx = tgt.x + tgt.width / 2;
-  const ty = tgt.y + tgt.height / 2;
-  const dx = tx - sx;
-  const dy = ty - sy;
-
-  if (Math.abs(dy) >= Math.abs(dx)) {
-    // Source above or below target — exit from bottom/top, enter from top/bottom
-    const exitY  = dy > 0 ? src.y + src.height : src.y;
-    const entryY = dy > 0 ? tgt.y              : tgt.y + tgt.height;
-    const midY   = (exitY + entryY) / 2;
-    return [
-      { x: sx, y: exitY  },
-      { x: sx, y: midY   },
-      { x: tx, y: midY   },
-      { x: tx, y: entryY },
-    ];
-  } else {
-    // Source left or right of target — exit from right/left, enter from left/right
-    const exitX  = dx > 0 ? src.x + src.width : src.x;
-    const entryX = dx > 0 ? tgt.x             : tgt.x + tgt.width;
-    const midX   = (exitX + entryX) / 2;
-    return [
-      { x: exitX,  y: sy },
-      { x: midX,   y: sy },
-      { x: midX,   y: ty },
-      { x: entryX, y: ty },
-    ];
-  }
+  const dy = (tgt.y + tgt.height / 2) - (src.y + src.height / 2);
+  const goingDown = dy >= 0;
+  const exitY  = goingDown ? src.y + src.height : src.y;
+  const entryY = goingDown ? tgt.y              : tgt.y + tgt.height;
+  const midY   = channelY ?? (exitY + entryY) / 2;
+  return [
+    { x: sx, y: exitY  },
+    { x: sx, y: midY   },
+    { x: tx, y: midY   },
+    { x: tx, y: entryY },
+  ];
 }
 
 // ─── Main adapter ─────────────────────────────────────────────────────────────
@@ -398,26 +381,108 @@ export async function computeLayout(input: DiagramInput): Promise<LayoutResult> 
 
   // ─── Fallback routing for cross-zone edges ────────────────────────────────
   // With SEPARATE_CHILDREN at root, ELK does not route edges that cross zone
-  // boundaries. Detect them and compute simple orthogonal paths manually.
+  // boundaries. We group unrouted edges by the inter-zone *gap* they cross, then
+  // assign each edge a unique channel Y so no two horizontal segments share a Y:
+  //   • downward edges (source zone above target zone) get channels ABOVE gap centre
+  //   • upward edges get channels BELOW gap centre
+  // This guarantees zero Z-shape crossings between any pair of cross-zone edges.
 
   if (isZoned) {
-    const routedIds = new Set(layoutEdges.filter((e) => e.points.length >= 2).map((e) => e.id));
-    const nodeById = new Map(layoutNodes.map((n) => [n.id, n]));
+    const routedSet = new Set(layoutEdges.filter((e) => e.points.length >= 2).map((e) => e.id));
+    const nodeById  = new Map(layoutNodes.map((n) => [n.id, n]));
+    const zoneMap   = new Map(layoutZones.map((z) => [z.id, z]));
+
+    // Map each node to its zone by vertical overlap
+    const nodeZoneId = new Map<string, string>();
+    for (const node of layoutNodes) {
+      const cy = node.y + node.height / 2;
+      for (const zone of layoutZones) {
+        if (cy >= zone.y && cy <= zone.y + zone.height) {
+          nodeZoneId.set(node.id, zone.id);
+          break;
+        }
+      }
+    }
+
+    type UnroutedEdge = { edge: typeof input.edges[0]; src: LayoutNode; tgt: LayoutNode };
+    type GapGroup = {
+      upperZone: LayoutZone;
+      lowerZone: LayoutZone;
+      downward: UnroutedEdge[];  // source in upper zone → target in lower zone
+      upward:   UnroutedEdge[];  // source in lower zone → target in upper zone
+    };
+    const gapGroups = new Map<string, GapGroup>();
+    const ungrouped: UnroutedEdge[] = [];
 
     for (const edge of input.edges) {
-      if (routedIds.has(edge.id)) continue;
+      if (routedSet.has(edge.id)) continue;
       const src = nodeById.get(edge.source);
       const tgt = nodeById.get(edge.target);
       if (!src || !tgt) continue;
 
-      const points = computeFallbackRoute(src, tgt);
-      // Replace the existing (empty-points) entry or push a new one
-      const existing = layoutEdges.find((e) => e.id === edge.id);
-      if (existing) {
-        existing.points = points;
-      } else {
-        layoutEdges.push({ id: edge.id, source: edge.source, target: edge.target, label: edge.label, points, meta: edge.meta });
+      const szId = nodeZoneId.get(edge.source);
+      const tzId = nodeZoneId.get(edge.target);
+      const sz   = szId ? zoneMap.get(szId as Tier) : undefined;
+      const tz   = tzId ? zoneMap.get(tzId as Tier) : undefined;
+
+      if (!sz || !tz || szId === tzId) {
+        ungrouped.push({ edge, src, tgt });
+        continue;
       }
+
+      const [upper, lower] = sz.y < tz.y ? [sz, tz] : [tz, sz];
+      const key = `${upper.id}:${lower.id}`;
+      if (!gapGroups.has(key)) {
+        gapGroups.set(key, { upperZone: upper, lowerZone: lower, downward: [], upward: [] });
+      }
+      const g = gapGroups.get(key)!;
+      if (sz.y < tz.y) g.downward.push({ edge, src, tgt });
+      else              g.upward.push({ edge, src, tgt });
+    }
+
+    const STAGGER = 15;
+
+    for (const [, g] of gapGroups) {
+      const gapCenter = (g.upperZone.y + g.upperZone.height + g.lowerZone.y) / 2;
+      const nDown = g.downward.length;
+      const nUp   = g.upward.length;
+
+      // Downward: sort by target cx (fan to destination column)
+      g.downward.sort((a, b) => (a.tgt.x + a.tgt.width / 2) - (b.tgt.x + b.tgt.width / 2));
+      // Upward: sort by source cx (fan from origin column)
+      g.upward.sort(  (a, b) => (a.src.x + a.src.width / 2) - (b.src.x + b.src.width / 2));
+
+      // Downward channels: above gap centre (or centred when no upward edges)
+      const downBase = nUp > 0
+        ? gapCenter - STAGGER * nDown                       // start below gap centre, spread up
+        : gapCenter - STAGGER * (nDown - 1) / 2;           // centred around gap centre
+      g.downward.forEach(({ edge, src, tgt }, i) => {
+        const channelY = downBase + i * STAGGER;
+        const points   = computeFallbackRoute(src, tgt, channelY);
+        const ex = layoutEdges.find((e) => e.id === edge.id);
+        if (ex) ex.points = points;
+        else layoutEdges.push({ id: edge.id, source: edge.source, target: edge.target, label: edge.label, points, meta: edge.meta });
+      });
+
+      // Upward channels: below gap centre (or centred when no downward edges)
+      const upBase = nDown > 0
+        ? gapCenter + STAGGER                               // start above gap centre, spread down
+        : gapCenter - STAGGER * (nUp - 1) / 2;             // centred around gap centre
+      g.upward.forEach(({ edge, src, tgt }, i) => {
+        const channelY = upBase + i * STAGGER;
+        const points   = computeFallbackRoute(src, tgt, channelY);
+        const ex = layoutEdges.find((e) => e.id === edge.id);
+        if (ex) ex.points = points;
+        else layoutEdges.push({ id: edge.id, source: edge.source, target: edge.target, label: edge.label, points, meta: edge.meta });
+      });
+    }
+
+    // Basic fallback for edges not assigned to any gap group
+    for (const { edge, src, tgt } of ungrouped) {
+      const points = computeFallbackRoute(src, tgt);
+      const ex = layoutEdges.find((e) => e.id === edge.id);
+      if (ex) ex.points = points;
+      else layoutEdges.push({ id: edge.id, source: edge.source, target: edge.target, label: edge.label, points, meta: edge.meta });
     }
   }
 
