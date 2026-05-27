@@ -49,6 +49,7 @@ const ROOT_ZONED_OPTIONS: LayoutOptions = {
   'elk.algorithm': 'layered',
   'elk.direction': 'DOWN',
   'elk.edgeRouting': 'ORTHOGONAL',
+  'elk.hierarchyHandling': 'SEPARATE_CHILDREN',
   'elk.layered.crossingMinimization.strategy': 'LAYER_SWEEP',
   'elk.layered.nodePlacement.strategy': 'BRANDES_KOEPF',
   'elk.layered.unnecessaryBendpoints': 'true',
@@ -323,6 +324,16 @@ export async function computeLayout(input: DiagramInput): Promise<LayoutResult> 
   }
 
   collectNodes(result);
+
+  // Cloud provider root groups (e.g. 'gcp', 'aws') are already represented
+  // visually by their CloudPanel box. Remove them from layoutGroups to avoid
+  // rendering two overlapping "Google Cloud Platform" / "Amazon Web Services"
+  // boxes when panels are present.
+  if (layoutCloudPanels.length > 0) {
+    const cloudProviderGroupIds = new Set(tierAssignment.cloudProviders.map((cp) => cp.groupId));
+    const before = layoutGroups.length;
+    layoutGroups.splice(0, before, ...layoutGroups.filter((g) => !cloudProviderGroupIds.has(g.id)));
+  }
 
   // Build a lookup: node/group id → absolute {x, y} for offset resolution
   const absolutePos = new Map<string, { x: number; y: number }>();

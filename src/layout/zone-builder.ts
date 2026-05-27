@@ -35,8 +35,9 @@ export function isVirtualEdge(edgeId: string): boolean {
 
 const ZONE_LAYOUT_OPTIONS: LayoutOptions = {
   'elk.algorithm': 'layered',
-  'elk.direction': 'RIGHT',
+  'elk.direction': 'DOWN',
   'elk.edgeRouting': 'ORTHOGONAL',
+  'elk.hierarchyHandling': 'INCLUDE_CHILDREN',
   'elk.layered.crossingMinimization.strategy': 'LAYER_SWEEP',
   'elk.layered.nodePlacement.strategy': 'BRANDES_KOEPF',
   'elk.layered.unnecessaryBendpoints': 'true',
@@ -53,6 +54,7 @@ const ZONE_LAYOUT_OPTIONS: LayoutOptions = {
  */
 const CLOUD_ZONE_LAYOUT_OPTIONS: LayoutOptions = {
   ...ZONE_LAYOUT_OPTIONS,
+  'elk.direction': 'RIGHT',
   'elk.hierarchyHandling': 'INCLUDE_CHILDREN',
 };
 
