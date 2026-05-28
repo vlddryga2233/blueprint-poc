@@ -1,46 +1,5 @@
-import type { LayoutResult, LayoutNode, LayoutEdge, LayoutGroup, LayoutZone, CloudPanel, NodeType, GroupType, Tier } from '../schema/index.js';
-
-// ─── Color palettes ───────────────────────────────────────────────────────────
-
-const NODE_COLORS: Record<NodeType, { fill: string; stroke: string; icon: string }> = {
-  service:      { fill: '#DBEAFE', stroke: '#3B82F6', icon: '⬡' },
-  database:     { fill: '#D1FAE5', stroke: '#10B981', icon: '🗄' },
-  queue:        { fill: '#FEF3C7', stroke: '#F59E0B', icon: '⇶' },
-  gateway:      { fill: '#EDE9FE', stroke: '#8B5CF6', icon: '⬡' },
-  loadbalancer: { fill: '#FCE7F3', stroke: '#EC4899', icon: '⚖' },
-  storage:      { fill: '#E0F2FE', stroke: '#0EA5E9', icon: '🗂' },
-  function:     { fill: '#FFF7ED', stroke: '#F97316', icon: 'λ' },
-  generic:      { fill: '#F3F4F6', stroke: '#6B7280', icon: '□' },
-};
-
-const GROUP_COLORS: Record<GroupType, { fill: string; stroke: string }> = {
-  // Cloud providers
-  gcp:             { fill: '#E8F4FD', stroke: '#4285F4' },
-  gcp_project:     { fill: '#F1F8FF', stroke: '#1A73E8' },
-  aws:             { fill: '#FFF3E0', stroke: '#FF9900' },
-  aws_account:     { fill: '#FFF8F0', stroke: '#EC7211' },
-  // External
-  external_system: { fill: '#FFF9C4', stroke: '#F9A825' },
-  // Infrastructure
-  vpc:       { fill: '#FEF9C3', stroke: '#CA8A04' },
-  subnet:    { fill: '#F0FDF4', stroke: '#16A34A' },
-  namespace: { fill: '#EFF6FF', stroke: '#2563EB' },
-  region:    { fill: '#FDF4FF', stroke: '#9333EA' },
-  zone:      { fill: '#FFF7ED', stroke: '#EA580C' },
-  generic:   { fill: '#F9FAFB', stroke: '#9CA3AF' },
-};
-
-/** Per-provider colors for cloud panel boxes */
-const CLOUD_PANEL_COLORS: Record<string, { fill: string; stroke: string; label: string }> = {
-  gcp: { fill: '#EAF3FE', stroke: '#4285F4', label: '#1A56D4' },
-  aws: { fill: '#FFF3E0', stroke: '#FF9900', label: '#B45309' },
-};
-
-const ZONE_COLORS: Record<Tier, { fill: string; label: string; stripe: string }> = {
-  external: { fill: '#FFFBEB', label: '#92400E', stripe: '#FDE68A' },
-  cloud:    { fill: '#EFF6FF', label: '#1E40AF', stripe: '#BFDBFE' },
-  internal: { fill: '#F0FDF4', label: '#14532D', stripe: '#BBF7D0' },
-};
+import type { LayoutResult, LayoutNode, LayoutEdge, LayoutGroup, LayoutZone, CloudPanel } from '../schema/index.js';
+import { type Theme, type ThemeName, resolveTheme } from './themes.js';
 
 // ─── SVG primitives ───────────────────────────────────────────────────────────
 
@@ -52,8 +11,9 @@ function escapeXml(str: string): string {
     .replace(/"/g, '&quot;');
 }
 
-function renderGroup(group: LayoutGroup): string {
-  const colors = GROUP_COLORS[group.type] ?? GROUP_COLORS.generic;
+function renderGroup(group: LayoutGroup, theme: Theme): string {
+  const colors = theme.groups[group.type] ?? theme.groups.generic;
+  const textColor = colors.textColor ?? colors.stroke;
   const r = 8; // corner radius
 
   return `
@@ -67,14 +27,15 @@ function renderGroup(group: LayoutGroup): string {
     />
     <text
       x="${group.x + 10}" y="${group.y + 16}"
-      font-family="monospace" font-size="11" font-weight="600"
-      fill="${colors.stroke}" opacity="0.85"
+      font-family="${theme.headerFont}" font-size="11" font-weight="600"
+      fill="${textColor}" opacity="0.85"
     >${escapeXml(group.label)}</text>
   </g>`.trim();
 }
 
-function renderNode(node: LayoutNode): string {
-  const colors = NODE_COLORS[node.type] ?? NODE_COLORS.generic;
+function renderNode(node: LayoutNode, theme: Theme): string {
+  const colors = theme.nodes[node.type] ?? theme.nodes.generic;
+  const textColor = colors.textColor ?? theme.nodeLabelColor;
   const r = 6;
   const cx = node.x + node.width / 2;
   const cy = node.y + node.height / 2;
@@ -92,8 +53,8 @@ function renderNode(node: LayoutNode): string {
     <text
       x="${cx}" y="${labelY}"
       text-anchor="middle" dominant-baseline="middle"
-      font-family="sans-serif" font-size="12" font-weight="500"
-      fill="#1F2937"
+      font-family="${theme.labelFont}" font-size="12" font-weight="500"
+      fill="${textColor}"
     >${escapeXml(node.label)}</text>
   </g>`.trim();
 }
@@ -102,7 +63,7 @@ function pointsToPolyline(points: { x: number; y: number }[]): string {
   return points.map((p) => `${p.x},${p.y}`).join(' ');
 }
 
-function renderEdge(edge: LayoutEdge): string {
+function renderEdge(edge: LayoutEdge, theme: Theme): string {
   if (edge.points.length < 2) return '';
 
   const pts = pointsToPolyline(edge.points);
@@ -120,7 +81,7 @@ function renderEdge(edge: LayoutEdge): string {
   parts.push(`
   <polyline
     points="${pts}"
-    fill="none" stroke="#6B7280" stroke-width="1.5"
+    fill="none" stroke="${theme.edgeColor}" stroke-width="1.5"
     marker-end="url(#arrowhead)"
     class="edge"
     data-id="${escapeXml(edge.id)}"
@@ -132,7 +93,7 @@ function renderEdge(edge: LayoutEdge): string {
     parts.push(`
   <text
     x="${mid.x + 4}" y="${mid.y - 5}"
-    font-family="sans-serif" font-size="10" fill="#6B7280"
+    font-family="${theme.labelFont}" font-size="10" fill="${theme.edgeLabelColor}"
   >${escapeXml(edge.label)}</text>`);
   }
 
@@ -147,8 +108,8 @@ function renderEdge(edge: LayoutEdge): string {
  * background strip (no accent bar or label) because cloud panels provide the
  * per-provider visual identity.
  */
-function renderZone(zone: LayoutZone, totalWidth: number, padding: number, hasCloudPanels: boolean): string {
-  const colors = ZONE_COLORS[zone.id];
+function renderZone(zone: LayoutZone, totalWidth: number, padding: number, hasCloudPanels: boolean, theme: Theme): string {
+  const colors = theme.zones[zone.id];
   const bx = 0;
   const by = zone.y + padding;
   const bw = totalWidth;
@@ -173,7 +134,7 @@ function renderZone(zone: LayoutZone, totalWidth: number, padding: number, hasCl
     <rect x="${bx}" y="${by}" width="6" height="${bh}"
       fill="${colors.stripe}" />
     <text x="${labelX}" y="${labelY}"
-      font-family="monospace" font-size="12" font-weight="700" letter-spacing="2"
+      font-family="${theme.headerFont}" font-size="12" font-weight="700" letter-spacing="2"
       fill="${colors.label}" opacity="0.7" text-anchor="start"
     >${escapeXml(zone.label.toUpperCase())}</text>
   </g>`.trim();
@@ -183,8 +144,8 @@ function renderZone(zone: LayoutZone, totalWidth: number, padding: number, hasCl
  * Renders a cloud provider panel box (appears inside the cloud zone band).
  * Each provider (GCP, AWS) gets its own colored rectangle with a header label.
  */
-function renderCloudPanel(panel: CloudPanel, padding: number): string {
-  const colors = CLOUD_PANEL_COLORS[panel.providerType] ?? { fill: '#EFF6FF', stroke: '#4285F4', label: '#1E40AF' };
+function renderCloudPanel(panel: CloudPanel, padding: number, theme: Theme): string {
+  const colors = theme.cloudPanels[panel.providerType] ?? { fill: '#EFF6FF', stroke: '#4285F4', label: '#1E40AF' };
   const r = 10;
   const px = panel.x + padding;
   const py = panel.y + padding;
@@ -196,17 +157,17 @@ function renderCloudPanel(panel: CloudPanel, padding: number): string {
       fill="${colors.fill}" stroke="${colors.stroke}" stroke-width="2"
     />
     <text x="${px + 16}" y="${py + 26}"
-      font-family="monospace" font-size="13" font-weight="700" letter-spacing="1"
+      font-family="${theme.headerFont}" font-size="13" font-weight="700" letter-spacing="1"
       fill="${colors.label}"
     >${escapeXml(panel.label)}</text>
   </g>`.trim();
 }
 
-function renderDefs(): string {
+function renderDefs(theme: Theme): string {
   return `
   <defs>
     <marker id="arrowhead" markerWidth="8" markerHeight="6"
-            refX="8" refY="3" orient="auto" fill="#6B7280">
+            refX="8" refY="3" orient="auto" fill="${theme.edgeColor}">
       <polygon points="0 0, 8 3, 0 6" />
     </marker>
     <filter id="shadow" x="-5%" y="-5%" width="110%" height="110%">
@@ -220,11 +181,14 @@ function renderDefs(): string {
 export interface RenderOptions {
   padding?: number;
   background?: string;
+  /** Built-in theme name or a custom Theme object. Defaults to 'light'. */
+  theme?: ThemeName | Theme;
 }
 
 export function renderSvg(layout: LayoutResult, opts: RenderOptions = {}): string {
+  const theme = resolveTheme(opts.theme);
   const padding = opts.padding ?? 20;
-  const background = opts.background ?? '#FFFFFF';
+  const background = opts.background ?? theme.background;
 
   const vw = layout.width + padding * 2;
   const vh = layout.height + padding * 2;
@@ -235,7 +199,7 @@ export function renderSvg(layout: LayoutResult, opts: RenderOptions = {}): strin
   parts.push(
     `<svg xmlns="http://www.w3.org/2000/svg" width="${vw}" height="${vh}" viewBox="0 0 ${vw} ${vh}">`,
   );
-  parts.push(renderDefs());
+  parts.push(renderDefs(theme));
 
   // Background
   parts.push(`<rect width="${vw}" height="${vh}" fill="${background}" />`);
@@ -243,7 +207,7 @@ export function renderSvg(layout: LayoutResult, opts: RenderOptions = {}): strin
   // Zone bands render outside the padding-translate so they span full width
   if (layout.zones) {
     for (const zone of layout.zones) {
-      parts.push(renderZone(zone, vw, padding, hasCloudPanels));
+      parts.push(renderZone(zone, vw, padding, hasCloudPanels, theme));
     }
   }
 
@@ -251,7 +215,7 @@ export function renderSvg(layout: LayoutResult, opts: RenderOptions = {}): strin
   // the padding-translate (their coordinates already include padding offset)
   if (layout.cloudPanels) {
     for (const panel of layout.cloudPanels) {
-      parts.push(renderCloudPanel(panel, padding));
+      parts.push(renderCloudPanel(panel, padding, theme));
     }
   }
 
@@ -260,13 +224,13 @@ export function renderSvg(layout: LayoutResult, opts: RenderOptions = {}): strin
 
   // Render in z-order: groups (bottom) → edges → nodes (top)
   for (const group of layout.groups) {
-    parts.push(renderGroup(group));
+    parts.push(renderGroup(group, theme));
   }
   for (const edge of layout.edges) {
-    parts.push(renderEdge(edge));
+    parts.push(renderEdge(edge, theme));
   }
   for (const node of layout.nodes) {
-    parts.push(renderNode(node));
+    parts.push(renderNode(node, theme));
   }
 
   parts.push('</g>');

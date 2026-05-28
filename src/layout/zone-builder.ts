@@ -17,6 +17,8 @@ export const ZONE_LABELS: Record<Tier, string> = {
 
 export const CLOUD_PANEL_PREFIX = '__cloud_panel_';
 const CLOUD_PANEL_EDGE_PREFIX = '__edge_panel_';
+/** Prefix for virtual chain edges that force horizontal node ordering within groups. */
+const CHAIN_EDGE_PREFIX = '__chain_grp_';
 
 // Virtual edge IDs — excluded from rendered output
 export const ZONE_ORDER_EDGE_IDS = new Set([
@@ -29,15 +31,15 @@ export function isVirtualEdge(edgeId: string): boolean {
   return (
     ZONE_ORDER_EDGE_IDS.has(edgeId) ||
     edgeId === '__edge_ext_int' ||
-    edgeId.startsWith(CLOUD_PANEL_EDGE_PREFIX)
+    edgeId.startsWith(CLOUD_PANEL_EDGE_PREFIX) ||
+    edgeId.startsWith(CHAIN_EDGE_PREFIX)
   );
 }
 
 const ZONE_LAYOUT_OPTIONS: LayoutOptions = {
   'elk.algorithm': 'layered',
-  'elk.direction': 'DOWN',
+  'elk.direction': 'RIGHT',
   'elk.edgeRouting': 'ORTHOGONAL',
-  'elk.hierarchyHandling': 'INCLUDE_CHILDREN',
   'elk.layered.crossingMinimization.strategy': 'LAYER_SWEEP',
   'elk.layered.nodePlacement.strategy': 'BRANDES_KOEPF',
   'elk.layered.unnecessaryBendpoints': 'true',
@@ -48,21 +50,27 @@ const ZONE_LAYOUT_OPTIONS: LayoutOptions = {
 };
 
 /**
- * Cloud zone options: direction RIGHT so panels are side-by-side, plus
- * INCLUDE_CHILDREN so real cross-panel edges (e.g. GCP service → AWS lambda)
- * are routed correctly inside the cloud zone rather than just at panel boundaries.
+ * Cloud zone options: direction RIGHT so panels are side-by-side.
+ * Uses SEPARATE_CHILDREN (default) — each provider panel runs its own layout.
+ * Cross-panel edges (GCP ↔ AWS) are routed horizontally at this level.
  */
 const CLOUD_ZONE_LAYOUT_OPTIONS: LayoutOptions = {
   ...ZONE_LAYOUT_OPTIONS,
   'elk.direction': 'RIGHT',
-  'elk.hierarchyHandling': 'INCLUDE_CHILDREN',
 };
 
-/** Layout options for a per-cloud-provider panel (stacks content downward) */
+/**
+ * Per-cloud-provider panel layout.
+ * direction:DOWN gives top-to-bottom service flow within the provider.
+ * INCLUDE_CHILDREN lets ELK route cross-group edges (e.g. core-platform →
+ * data-platform) with node-level precision rather than group-boundary stubs,
+ * preventing routes from punching through nodes inside sibling groups.
+ */
 const CLOUD_PANEL_LAYOUT_OPTIONS: LayoutOptions = {
   'elk.algorithm': 'layered',
   'elk.direction': 'DOWN',
   'elk.edgeRouting': 'ORTHOGONAL',
+  'elk.hierarchyHandling': 'INCLUDE_CHILDREN',
   'elk.layered.crossingMinimization.strategy': 'LAYER_SWEEP',
   'elk.layered.nodePlacement.strategy': 'BRANDES_KOEPF',
   'elk.layered.unnecessaryBendpoints': 'true',
@@ -242,6 +250,28 @@ export function buildZoneContainers(
       sources: [ZONE_IDS.external],
       targets: [ZONE_IDS.internal],
     });
+  }
+
+  // Inject horizontal chain edges into non-cloud zone groups.
+  // The layered algorithm stacks isolated (edge-free) nodes into one vertical
+  // column regardless of direction.  A chain a→b→b→… forces ELK to place each
+  // node in its own layer (column) with direction:RIGHT, yielding a horizontal
+  // row.  These edges are virtual and are filtered out before rendering.
+  for (const zoneNode of zoneNodes) {
+    if (zoneNode.id === ZONE_IDS.cloud) continue;
+    for (const child of zoneNode.children ?? []) {
+      const directChildren = child.children ?? [];
+      if (directChildren.length > 1) {
+        child.edges = child.edges ?? [];
+        for (let i = 0; i < directChildren.length - 1; i++) {
+          child.edges.push({
+            id: `${CHAIN_EDGE_PREFIX}${child.id}_${i}`,
+            sources: [directChildren[i].id],
+            targets: [directChildren[i + 1].id],
+          });
+        }
+      }
+    }
   }
 
   return { zoneNodes, orderingEdges };

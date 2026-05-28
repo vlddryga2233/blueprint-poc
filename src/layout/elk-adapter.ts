@@ -4,6 +4,7 @@ import type {
   DiagramInput,
   DiagramNode,
   DiagramGroup,
+  GroupType,
   LayoutResult,
   LayoutNode,
   LayoutEdge,
@@ -56,10 +57,24 @@ const ROOT_ZONED_OPTIONS: LayoutOptions = {
   'elk.spacing.nodeNode': '60',
   'elk.spacing.edgeNode': '30',
   'elk.spacing.edgeEdge': '10',
+  // Inter-layer gap between zone bands — must be wide enough to fit routing channels.
+  // Each cross-zone gap can carry (nDown + nUp) channels spaced STAGGER(=15) px apart.
+  'elk.layered.spacing.nodeNodeBetweenLayers': '80',
   'elk.padding': '[top=20, left=20, bottom=20, right=20]',
 };
 
-const COMPOUND_LAYOUT_OPTIONS: LayoutOptions = {
+/** Infrastructure groups (cloud projects, VPCs, etc.) stack services top-to-bottom */
+const COMPOUND_LAYOUT_DOWN: LayoutOptions = {
+  'elk.algorithm': 'layered',
+  'elk.direction': 'DOWN',
+  'elk.edgeRouting': 'ORTHOGONAL',
+  'elk.layered.crossingMinimization.strategy': 'LAYER_SWEEP',
+  'elk.spacing.nodeNode': '30',
+  'elk.padding': '[top=40, left=20, bottom=20, right=20]',
+};
+
+/** External/generic groups display services in a horizontal row */
+const COMPOUND_LAYOUT_RIGHT: LayoutOptions = {
   'elk.algorithm': 'layered',
   'elk.direction': 'RIGHT',
   'elk.edgeRouting': 'ORTHOGONAL',
@@ -67,6 +82,13 @@ const COMPOUND_LAYOUT_OPTIONS: LayoutOptions = {
   'elk.spacing.nodeNode': '30',
   'elk.padding': '[top=40, left=20, bottom=20, right=20]',
 };
+
+/** Groups that represent infrastructure containers stack downward; external/generic flow right. */
+const INFRA_GROUP_TYPES = new Set<GroupType>(['gcp_project', 'aws_account', 'vpc', 'subnet', 'namespace', 'region', 'zone']);
+
+function groupLayoutOptions(type: GroupType): LayoutOptions {
+  return INFRA_GROUP_TYPES.has(type) ? COMPOUND_LAYOUT_DOWN : COMPOUND_LAYOUT_RIGHT;
+}
 
 // ─── Port direction → ELK port side ──────────────────────────────────────────
 
@@ -98,7 +120,7 @@ function buildElkNode(node: DiagramNode): ElkNode {
 function buildElkGroup(group: DiagramGroup): ElkNode {
   return {
     id: group.id,
-    layoutOptions: COMPOUND_LAYOUT_OPTIONS,
+    layoutOptions: groupLayoutOptions(group.type),
     children: [],
     edges: [],
     ports: [],
@@ -108,21 +130,134 @@ function buildElkGroup(group: DiagramGroup): ElkNode {
 // ─── Fallback orthogonal route between two nodes ─────────────────────────────
 // Used as a last-resort for edges that aren't in a recognised zone bundle.
 // Always exits from bottom/top (vertical routing to match zone stacking).
+//
+// If `obstacles` is provided, the exit vertical segment is shifted left/right
+// to avoid passing through nodes that share the same x-column as the source.
 
-function computeFallbackRoute(src: LayoutNode, tgt: LayoutNode, channelY?: number): Point[] {
+const VERT_CLEAR = 15; // px clearance beyond the blocking node's edge
+
+function findClearCorridorX(
+  srcX: number,
+  yMin: number,
+  yMax: number,
+  toRight: boolean,
+  obstacles: LayoutNode[],
+  skipIds: string[],
+): number {
+  const blocking = obstacles.filter((n) =>
+    !skipIds.includes(n.id) &&
+    n.x < srcX + 1 && n.x + n.width > srcX - 1 &&   // x-column contains srcX
+    n.y < yMax && n.y + n.height > yMin,               // y-range overlaps path
+  );
+  if (blocking.length === 0) return srcX;
+  if (toRight) {
+    return Math.max(...blocking.map((n) => n.x + n.width)) + VERT_CLEAR;
+  } else {
+    return Math.min(...blocking.map((n) => n.x)) - VERT_CLEAR;
+  }
+}
+
+function computeFallbackRoute(
+  src: LayoutNode,
+  tgt: LayoutNode,
+  channelY?: number,
+  obstacles?: LayoutNode[],
+): Point[] {
   const sx = src.x + src.width / 2;
   const tx = tgt.x + tgt.width / 2;
-  const dy = (tgt.y + tgt.height / 2) - (src.y + src.height / 2);
-  const goingDown = dy >= 0;
+  const goingDown = (tgt.y + tgt.height / 2) - (src.y + src.height / 2) >= 0;
   const exitY  = goingDown ? src.y + src.height : src.y;
   const entryY = goingDown ? tgt.y              : tgt.y + tgt.height;
   const midY   = channelY ?? (exitY + entryY) / 2;
+
+  // Find a vertical corridor that doesn't bisect any obstacle node.
+  const toRight = tx >= sx;
+  const corridorX = obstacles && obstacles.length > 0
+    ? findClearCorridorX(sx, Math.min(exitY, midY), Math.max(exitY, midY), toRight, obstacles, [src.id, tgt.id])
+    : sx;
+
+  if (Math.abs(corridorX - sx) < 1) {
+    // No escape needed — classic 4-point path
+    return [
+      { x: sx,        y: exitY  },
+      { x: sx,        y: midY   },
+      { x: tx,        y: midY   },
+      { x: tx,        y: entryY },
+    ];
+  }
+
+  // 5-point path: horizontal escape at exit edge, then vertical corridor
   return [
-    { x: sx, y: exitY  },
-    { x: sx, y: midY   },
-    { x: tx, y: midY   },
-    { x: tx, y: entryY },
+    { x: sx,        y: exitY  },
+    { x: corridorX, y: exitY  },
+    { x: corridorX, y: midY   },
+    { x: tx,        y: midY   },
+    { x: tx,        y: entryY },
   ];
+}
+
+// ─── Lateral route between nodes in side-by-side cloud panels ────────────────
+// ELK's SEPARATE_CHILDREN at the cloud zone level cannot route cross-panel edges
+// with node-level visibility — it generates paths that pierce node interiors.
+// This function exits from the side of the source node facing the other panel,
+// finds a clear horizontal channel Y, and enters the reciprocal side of the target.
+
+function computeCrossPanelRoute(
+  src: LayoutNode,
+  tgt: LayoutNode,
+  srcPanel: CloudPanel,
+  tgtPanel: CloudPanel,
+  obstacles: LayoutNode[],
+): Point[] {
+  const srcIsLeft = srcPanel.x < tgtPanel.x;
+
+  // Exit from source's facing side; enter target's facing side.
+  const exitX  = srcIsLeft ? src.x + src.width : src.x;
+  const entryX = srcIsLeft ? tgt.x             : tgt.x + tgt.width;
+
+  const srcCY = src.y + src.height / 2;
+  const tgtCY = tgt.y + tgt.height / 2;
+  const midCY = (srcCY + tgtCY) / 2;
+
+  const xMin = Math.min(exitX, entryX);
+  const xMax = Math.max(exitX, entryX);
+
+  // Restrict obstacle checks to nodes in the x-corridor and nearby y-range.
+  const yLo = Math.min(srcCY, tgtCY) - 100;
+  const yHi = Math.max(srcCY, tgtCY) + 100;
+  const corridorNodes = obstacles.filter((n) =>
+    n.id !== src.id &&
+    n.id !== tgt.id &&
+    n.x + n.width > xMin &&
+    n.x < xMax &&
+    n.y + n.height > yLo &&
+    n.y < yHi,
+  );
+
+  const isYBlocked = (y: number): boolean =>
+    corridorNodes.some((n) => n.y < y && n.y + n.height > y);
+
+  // Candidate channel Y-values: midpoint preferred, plus gaps near obstacle edges.
+  const candidateYs = [midCY, srcCY, tgtCY];
+  for (const n of corridorNodes) {
+    candidateYs.push(n.y - VERT_CLEAR, n.y + n.height + VERT_CLEAR);
+  }
+  const channelY = candidateYs
+    .filter((y) => !isYBlocked(y))
+    .sort((a, b) => Math.abs(a - midCY) - Math.abs(b - midCY))[0] ?? midCY;
+
+  // Build 2–4 point orthogonal path.
+  const pts: Point[] = [{ x: exitX, y: srcCY }];
+  if (Math.abs(srcCY - channelY) > 0.5) {
+    pts.push({ x: exitX, y: channelY });
+    pts.push({ x: entryX, y: channelY });
+  } else {
+    pts.push({ x: entryX, y: channelY });
+  }
+  if (Math.abs(tgtCY - channelY) > 0.5) {
+    pts.push({ x: entryX, y: tgtCY });
+  }
+  return pts;
 }
 
 // ─── Main adapter ─────────────────────────────────────────────────────────────
@@ -325,6 +460,17 @@ export async function computeLayout(input: DiagramInput): Promise<LayoutResult> 
 
   collectNodes(result);
 
+  // Build a lookup: node/group id → absolute {x, y} for offset resolution.
+  // IMPORTANT: build this BEFORE removing cloud-provider groups from layoutGroups,
+  // because ELK may use the cloud-provider group id as the `container` for intra-cloud
+  // edges even after INCLUDE_CHILDREN lifts them to root.
+  const absolutePos = new Map<string, { x: number; y: number }>();
+  absolutePos.set('root', { x: 0, y: 0 });
+  for (const n of layoutNodes)        absolutePos.set(n.id, { x: n.x, y: n.y });
+  for (const g of layoutGroups)       absolutePos.set(g.id, { x: g.x, y: g.y });
+  for (const z of layoutZones)        absolutePos.set(ZONE_IDS[z.id], { x: z.x, y: z.y });
+  for (const p of layoutCloudPanels)  absolutePos.set(`${CLOUD_PANEL_PREFIX}${p.id}`, { x: p.x, y: p.y });
+
   // Cloud provider root groups (e.g. 'gcp', 'aws') are already represented
   // visually by their CloudPanel box. Remove them from layoutGroups to avoid
   // rendering two overlapping "Google Cloud Platform" / "Amazon Web Services"
@@ -334,14 +480,6 @@ export async function computeLayout(input: DiagramInput): Promise<LayoutResult> 
     const before = layoutGroups.length;
     layoutGroups.splice(0, before, ...layoutGroups.filter((g) => !cloudProviderGroupIds.has(g.id)));
   }
-
-  // Build a lookup: node/group id → absolute {x, y} for offset resolution
-  const absolutePos = new Map<string, { x: number; y: number }>();
-  absolutePos.set('root', { x: 0, y: 0 });
-  for (const n of layoutNodes)        absolutePos.set(n.id, { x: n.x, y: n.y });
-  for (const g of layoutGroups)       absolutePos.set(g.id, { x: g.x, y: g.y });
-  for (const z of layoutZones)        absolutePos.set(ZONE_IDS[z.id], { x: z.x, y: z.y });
-  for (const p of layoutCloudPanels)  absolutePos.set(`${CLOUD_PANEL_PREFIX}${p.id}`, { x: p.x, y: p.y });
 
   // With hierarchyHandling=INCLUDE_CHILDREN, ELK places ALL edges on the root
   // but each edge carries a `container` field indicating the logical owner.
@@ -403,6 +541,46 @@ export async function computeLayout(input: DiagramInput): Promise<LayoutResult> 
     const nodeById  = new Map(layoutNodes.map((n) => [n.id, n]));
     const zoneMap   = new Map(layoutZones.map((z) => [z.id, z]));
 
+    // ─── Cross-panel routing ──────────────────────────────────────────────────
+    // ELK's SEPARATE_CHILDREN at the cloud zone level cannot route cross-panel
+    // edges with node-level visibility, producing paths through node interiors.
+    // We override ALL cross-panel edge routes with our lateral routing function.
+
+    const crossPanelEdgeIds = new Set<string>();
+
+    if (layoutCloudPanels.length >= 2) {
+      const panelById = new Map(layoutCloudPanels.map((p) => [p.id, p]));
+      const nodeToPanelId = new Map<string, string>();
+
+      for (const domNode of input.nodes) {
+        let gid: string | undefined = domNode.group;
+        while (gid) {
+          if (panelById.has(gid)) { nodeToPanelId.set(domNode.id, gid); break; }
+          const g = input.groups.find((x) => x.id === gid);
+          gid = g?.parent;
+        }
+      }
+
+      for (const domEdge of input.edges) {
+        const srcPid = nodeToPanelId.get(domEdge.source);
+        const tgtPid = nodeToPanelId.get(domEdge.target);
+        if (!srcPid || !tgtPid || srcPid === tgtPid) continue;
+
+        crossPanelEdgeIds.add(domEdge.id);
+
+        const src = nodeById.get(domEdge.source);
+        const tgt = nodeById.get(domEdge.target);
+        const srcPanel = panelById.get(srcPid);
+        const tgtPanel = panelById.get(tgtPid);
+        if (!src || !tgt || !srcPanel || !tgtPanel) continue;
+
+        const pts = computeCrossPanelRoute(src, tgt, srcPanel, tgtPanel, layoutNodes);
+        const ex  = layoutEdges.find((e) => e.id === domEdge.id);
+        if (ex) ex.points = pts;
+        else layoutEdges.push({ id: domEdge.id, source: domEdge.source, target: domEdge.target, label: domEdge.label, points: pts, meta: domEdge.meta });
+      }
+    }
+
     // Map each node to its zone by vertical overlap
     const nodeZoneId = new Map<string, string>();
     for (const node of layoutNodes) {
@@ -427,6 +605,7 @@ export async function computeLayout(input: DiagramInput): Promise<LayoutResult> 
 
     for (const edge of input.edges) {
       if (routedSet.has(edge.id)) continue;
+      if (crossPanelEdgeIds.has(edge.id)) continue;  // already routed above
       const src = nodeById.get(edge.source);
       const tgt = nodeById.get(edge.target);
       if (!src || !tgt) continue;
@@ -454,9 +633,14 @@ export async function computeLayout(input: DiagramInput): Promise<LayoutResult> 
     const STAGGER = 15;
 
     for (const [, g] of gapGroups) {
-      const gapCenter = (g.upperZone.y + g.upperZone.height + g.lowerZone.y) / 2;
+      const gapTop    = g.upperZone.y + g.upperZone.height;
+      const gapBot    = g.lowerZone.y;
+      const gapCenter = (gapTop + gapBot) / 2;
       const nDown = g.downward.length;
       const nUp   = g.upward.length;
+
+      // Clamp a channel Y to always stay within the inter-zone gap.
+      const clampToGap = (y: number) => Math.min(Math.max(y, gapTop + 2), gapBot - 2);
 
       // Downward: sort by target cx (fan to destination column)
       g.downward.sort((a, b) => (a.tgt.x + a.tgt.width / 2) - (b.tgt.x + b.tgt.width / 2));
@@ -468,8 +652,8 @@ export async function computeLayout(input: DiagramInput): Promise<LayoutResult> 
         ? gapCenter - STAGGER * nDown                       // start below gap centre, spread up
         : gapCenter - STAGGER * (nDown - 1) / 2;           // centred around gap centre
       g.downward.forEach(({ edge, src, tgt }, i) => {
-        const channelY = downBase + i * STAGGER;
-        const points   = computeFallbackRoute(src, tgt, channelY);
+        const channelY = clampToGap(downBase + i * STAGGER);
+        const points   = computeFallbackRoute(src, tgt, channelY, layoutNodes);
         const ex = layoutEdges.find((e) => e.id === edge.id);
         if (ex) ex.points = points;
         else layoutEdges.push({ id: edge.id, source: edge.source, target: edge.target, label: edge.label, points, meta: edge.meta });
@@ -480,8 +664,8 @@ export async function computeLayout(input: DiagramInput): Promise<LayoutResult> 
         ? gapCenter + STAGGER                               // start above gap centre, spread down
         : gapCenter - STAGGER * (nUp - 1) / 2;             // centred around gap centre
       g.upward.forEach(({ edge, src, tgt }, i) => {
-        const channelY = upBase + i * STAGGER;
-        const points   = computeFallbackRoute(src, tgt, channelY);
+        const channelY = clampToGap(upBase + i * STAGGER);
+        const points   = computeFallbackRoute(src, tgt, channelY, layoutNodes);
         const ex = layoutEdges.find((e) => e.id === edge.id);
         if (ex) ex.points = points;
         else layoutEdges.push({ id: edge.id, source: edge.source, target: edge.target, label: edge.label, points, meta: edge.meta });

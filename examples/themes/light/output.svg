@@ -1,0 +1,583 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1885" height="1112" viewBox="0 0 1885 1112">
+
+  <defs>
+    <marker id="arrowhead" markerWidth="8" markerHeight="6"
+            refX="8" refY="3" orient="auto" fill="#6B7280">
+      <polygon points="0 0, 8 3, 0 6" />
+    </marker>
+    <filter id="shadow" x="-5%" y="-5%" width="110%" height="110%">
+      <feDropShadow dx="0" dy="1" stdDeviation="2" flood-color="#00000018" />
+    </filter>
+  </defs>
+<rect width="1885" height="1112" fill="#FFFFFF" />
+<g class="zone" data-tier="external">
+    <rect x="0" y="40" width="1885" height="200"
+      fill="#FFFBEB" />
+    <rect x="0" y="40" width="6" height="200"
+      fill="#FDE68A" />
+    <text x="14" y="62"
+      font-family="monospace" font-size="12" font-weight="700" letter-spacing="2"
+      fill="#92400E" opacity="0.7" text-anchor="start"
+    >EXTERNAL</text>
+  </g>
+<g class="zone" data-tier="cloud">
+    <rect x="0" y="320" width="1885" height="472"
+      fill="#EFF6FF" opacity="0.4" />
+  </g>
+<g class="zone" data-tier="internal">
+    <rect x="0" y="872" width="1885" height="200"
+      fill="#F0FDF4" />
+    <rect x="0" y="872" width="6" height="200"
+      fill="#BBF7D0" />
+    <text x="14" y="894"
+      font-family="monospace" font-size="12" font-weight="700" letter-spacing="2"
+      fill="#14532D" opacity="0.7" text-anchor="start"
+    >INTERNAL</text>
+  </g>
+<g class="cloud-panel" data-provider="gcp" data-primary="true">
+    <rect x="70" y="370" width="1445" height="392"
+      rx="10" ry="10"
+      fill="#EAF3FE" stroke="#4285F4" stroke-width="2"
+    />
+    <text x="86" y="396"
+      font-family="monospace" font-size="13" font-weight="700" letter-spacing="1"
+      fill="#1A56D4"
+    >Google Cloud Platform</text>
+  </g>
+<g class="cloud-panel" data-provider="aws" data-primary="false">
+    <rect x="1545" y="422" width="270" height="340"
+      rx="10" ry="10"
+      fill="#FFF3E0" stroke="#FF9900" stroke-width="2"
+    />
+    <text x="1561" y="448"
+      font-family="monospace" font-size="13" font-weight="700" letter-spacing="1"
+      fill="#B45309"
+    >Amazon Web Services</text>
+  </g>
+<g transform="translate(20, 20)">
+<g class="group" data-id="ext">
+    <rect
+      x="592.5" y="70"
+      width="660" height="120"
+      rx="8" ry="8"
+      fill="#FFF9C4" stroke="#F9A825"
+      stroke-width="1.5" stroke-dasharray="6 3"
+    />
+    <text
+      x="602.5" y="86"
+      font-family="monospace" font-size="11" font-weight="600"
+      fill="#F9A825" opacity="0.85"
+    >External Services</text>
+  </g>
+<g class="group" data-id="proj-core">
+    <rect
+      x="90" y="440"
+      width="830" height="262"
+      rx="8" ry="8"
+      fill="#F1F8FF" stroke="#1A73E8"
+      stroke-width="1.5" stroke-dasharray="6 3"
+    />
+    <text
+      x="100" y="456"
+      font-family="monospace" font-size="11" font-weight="600"
+      fill="#1A73E8" opacity="0.85"
+    >Project: core-platform</text>
+  </g>
+<g class="group" data-id="proj-data">
+    <rect
+      x="950" y="450"
+      width="500" height="120"
+      rx="8" ry="8"
+      fill="#F1F8FF" stroke="#1A73E8"
+      stroke-width="1.5" stroke-dasharray="6 3"
+    />
+    <text
+      x="960" y="466"
+      font-family="monospace" font-size="11" font-weight="600"
+      fill="#1A73E8" opacity="0.85"
+    >Project: data-platform</text>
+  </g>
+<g class="group" data-id="aws-dev">
+    <rect
+      x="1575" y="492"
+      width="180" height="210"
+      rx="8" ry="8"
+      fill="#FFF8F0" stroke="#EC7211"
+      stroke-width="1.5" stroke-dasharray="6 3"
+    />
+    <text
+      x="1585" y="508"
+      font-family="monospace" font-size="11" font-weight="600"
+      fill="#EC7211" opacity="0.85"
+    >Account: dev</text>
+  </g>
+<g class="group" data-id="on-prem">
+    <rect
+      x="752.5" y="902"
+      width="340" height="120"
+      rx="8" ry="8"
+      fill="#F9FAFB" stroke="#9CA3AF"
+      stroke-width="1.5" stroke-dasharray="6 3"
+    />
+    <text
+      x="762.5" y="918"
+      font-family="monospace" font-size="11" font-weight="600"
+      fill="#9CA3AF" opacity="0.85"
+    >On-Premise</text>
+  </g>
+
+  <polyline
+    points="682.5,170 682.5,230 180,230 180,597"
+    fill="none" stroke="#6B7280" stroke-width="1.5"
+    marker-end="url(#arrowhead)"
+    class="edge"
+    data-id="e01"
+  />
+  <text
+    x="184" y="225"
+    font-family="sans-serif" font-size="10" fill="#6B7280"
+  >HTTPS</text>
+
+  <polyline
+    points="842.5,170 842.5,245 340,245 340,597"
+    fill="none" stroke="#6B7280" stroke-width="1.5"
+    marker-end="url(#arrowhead)"
+    class="edge"
+    data-id="e02"
+  />
+  <text
+    x="344" y="240"
+    font-family="sans-serif" font-size="10" fill="#6B7280"
+  >Webhooks</text>
+
+  <polyline
+    points="250,627 270,627"
+    fill="none" stroke="#6B7280" stroke-width="1.5"
+    marker-end="url(#arrowhead)"
+    class="edge"
+    data-id="e03"
+  />
+
+  <polyline
+    points="410,617 420,617 420,510 430,510"
+    fill="none" stroke="#6B7280" stroke-width="1.5"
+    marker-end="url(#arrowhead)"
+    class="edge"
+    data-id="e04"
+  />
+  <text
+    x="424" y="505"
+    font-family="sans-serif" font-size="10" fill="#6B7280"
+  >JWT</text>
+
+  <polyline
+    points="410,637 430,637"
+    fill="none" stroke="#6B7280" stroke-width="1.5"
+    marker-end="url(#arrowhead)"
+    class="edge"
+    data-id="e05"
+  />
+
+  <polyline
+    points="500,607 585,607 585,275 1002.5,275 1002.5,170"
+    fill="none" stroke="#6B7280" stroke-width="1.5"
+    marker-end="url(#arrowhead)"
+    class="edge"
+    data-id="e06"
+  />
+  <text
+    x="589" y="270"
+    font-family="sans-serif" font-size="10" fill="#6B7280"
+  >Payments</text>
+
+  <polyline
+    points="570,637 590,637 590,562 600,562"
+    fill="none" stroke="#6B7280" stroke-width="1.5"
+    marker-end="url(#arrowhead)"
+    class="edge"
+    data-id="e07"
+  />
+
+  <polyline
+    points="740,562 760,562"
+    fill="none" stroke="#6B7280" stroke-width="1.5"
+    marker-end="url(#arrowhead)"
+    class="edge"
+    data-id="e08"
+  />
+
+  <polyline
+    points="830,532 830,290 1162.5,290 1162.5,170"
+    fill="none" stroke="#6B7280" stroke-width="1.5"
+    marker-end="url(#arrowhead)"
+    class="edge"
+    data-id="e09"
+  />
+  <text
+    x="1166.5" y="285"
+    font-family="sans-serif" font-size="10" fill="#6B7280"
+  >Email</text>
+
+  <polyline
+    points="900,562 925,562 935,562 935,580 1475,580 1500,580 1510,580 1510,562 1520,562 1545,562 1570,562 1595,562"
+    fill="none" stroke="#6B7280" stroke-width="1.5"
+    marker-end="url(#arrowhead)"
+    class="edge"
+    data-id="e10"
+  />
+
+  <polyline
+    points="570,622 580,622 580,521 925,521 935,521 935,530 945,530 970,530"
+    fill="none" stroke="#6B7280" stroke-width="1.5"
+    marker-end="url(#arrowhead)"
+    class="edge"
+    data-id="e11"
+  />
+  <text
+    x="939" y="516"
+    font-family="sans-serif" font-size="10" fill="#6B7280"
+  >Write</text>
+
+  <polyline
+    points="570,510 925,510 945,510 970,510"
+    fill="none" stroke="#6B7280" stroke-width="1.5"
+    marker-end="url(#arrowhead)"
+    class="edge"
+    data-id="e12"
+  />
+
+  <polyline
+    points="1270,520 1290,520"
+    fill="none" stroke="#6B7280" stroke-width="1.5"
+    marker-end="url(#arrowhead)"
+    class="edge"
+    data-id="e13"
+  />
+  <text
+    x="1294" y="515"
+    font-family="sans-serif" font-size="10" fill="#6B7280"
+  >Stream</text>
+
+  <polyline
+    points="1110,520 1130,520"
+    fill="none" stroke="#6B7280" stroke-width="1.5"
+    marker-end="url(#arrowhead)"
+    class="edge"
+    data-id="e14"
+  />
+
+  <polyline
+    points="570,652 600,652"
+    fill="none" stroke="#6B7280" stroke-width="1.5"
+    marker-end="url(#arrowhead)"
+    class="edge"
+    data-id="e15"
+  />
+  <text
+    x="604" y="647"
+    font-family="sans-serif" font-size="10" fill="#6B7280"
+  >Receipts</text>
+
+  <polyline
+    points="740,652 925,652 1475,652 1500,652 1520,652 1545,652 1570,652 1595,652"
+    fill="none" stroke="#6B7280" stroke-width="1.5"
+    marker-end="url(#arrowhead)"
+    class="edge"
+    data-id="e16"
+  />
+  <text
+    x="1524" y="647"
+    font-family="sans-serif" font-size="10" fill="#6B7280"
+  >Sync</text>
+
+  <polyline
+    points="340,657 340,812 842.5,812 842.5,942"
+    fill="none" stroke="#6B7280" stroke-width="1.5"
+    marker-end="url(#arrowhead)"
+    class="edge"
+    data-id="e17"
+  />
+
+  <polyline
+    points="912.5,982 932.5,982"
+    fill="none" stroke="#6B7280" stroke-width="1.5"
+    marker-end="url(#arrowhead)"
+    class="edge"
+    data-id="e18"
+  />
+  <text
+    x="936.5" y="977"
+    font-family="sans-serif" font-size="10" fill="#6B7280"
+  >SQL</text>
+<g class="node" data-id="internet">
+    <rect
+      x="612.5" y="110"
+      width="140" height="60"
+      rx="6" ry="6"
+      fill="#EDE9FE" stroke="#8B5CF6" stroke-width="1.5"
+      filter="url(#shadow)"
+    />
+    <text
+      x="682.5" y="145"
+      text-anchor="middle" dominant-baseline="middle"
+      font-family="sans-serif" font-size="12" font-weight="500"
+      fill="#1F2937"
+    >Internet</text>
+  </g>
+<g class="node" data-id="github">
+    <rect
+      x="772.5" y="110"
+      width="140" height="60"
+      rx="6" ry="6"
+      fill="#DBEAFE" stroke="#3B82F6" stroke-width="1.5"
+      filter="url(#shadow)"
+    />
+    <text
+      x="842.5" y="145"
+      text-anchor="middle" dominant-baseline="middle"
+      font-family="sans-serif" font-size="12" font-weight="500"
+      fill="#1F2937"
+    >GitHub</text>
+  </g>
+<g class="node" data-id="stripe">
+    <rect
+      x="932.5" y="110"
+      width="140" height="60"
+      rx="6" ry="6"
+      fill="#DBEAFE" stroke="#3B82F6" stroke-width="1.5"
+      filter="url(#shadow)"
+    />
+    <text
+      x="1002.5" y="145"
+      text-anchor="middle" dominant-baseline="middle"
+      font-family="sans-serif" font-size="12" font-weight="500"
+      fill="#1F2937"
+    >Stripe API</text>
+  </g>
+<g class="node" data-id="sendgrid">
+    <rect
+      x="1092.5" y="110"
+      width="140" height="60"
+      rx="6" ry="6"
+      fill="#DBEAFE" stroke="#3B82F6" stroke-width="1.5"
+      filter="url(#shadow)"
+    />
+    <text
+      x="1162.5" y="145"
+      text-anchor="middle" dominant-baseline="middle"
+      font-family="sans-serif" font-size="12" font-weight="500"
+      fill="#1F2937"
+    >SendGrid</text>
+  </g>
+<g class="node" data-id="lb">
+    <rect
+      x="110" y="597"
+      width="140" height="60"
+      rx="6" ry="6"
+      fill="#FCE7F3" stroke="#EC4899" stroke-width="1.5"
+      filter="url(#shadow)"
+    />
+    <text
+      x="180" y="632"
+      text-anchor="middle" dominant-baseline="middle"
+      font-family="sans-serif" font-size="12" font-weight="500"
+      fill="#1F2937"
+    >Cloud Load Balancer</text>
+  </g>
+<g class="node" data-id="api-gw">
+    <rect
+      x="270" y="597"
+      width="140" height="60"
+      rx="6" ry="6"
+      fill="#EDE9FE" stroke="#8B5CF6" stroke-width="1.5"
+      filter="url(#shadow)"
+    />
+    <text
+      x="340" y="632"
+      text-anchor="middle" dominant-baseline="middle"
+      font-family="sans-serif" font-size="12" font-weight="500"
+      fill="#1F2937"
+    >API Gateway</text>
+  </g>
+<g class="node" data-id="auth-svc">
+    <rect
+      x="430" y="480"
+      width="140" height="60"
+      rx="6" ry="6"
+      fill="#DBEAFE" stroke="#3B82F6" stroke-width="1.5"
+      filter="url(#shadow)"
+    />
+    <text
+      x="500" y="515"
+      text-anchor="middle" dominant-baseline="middle"
+      font-family="sans-serif" font-size="12" font-weight="500"
+      fill="#1F2937"
+    >Auth Service</text>
+  </g>
+<g class="node" data-id="order-svc">
+    <rect
+      x="430" y="607"
+      width="140" height="60"
+      rx="6" ry="6"
+      fill="#DBEAFE" stroke="#3B82F6" stroke-width="1.5"
+      filter="url(#shadow)"
+    />
+    <text
+      x="500" y="642"
+      text-anchor="middle" dominant-baseline="middle"
+      font-family="sans-serif" font-size="12" font-weight="500"
+      fill="#1F2937"
+    >Order Service</text>
+  </g>
+<g class="node" data-id="notify-svc">
+    <rect
+      x="760" y="532"
+      width="140" height="60"
+      rx="6" ry="6"
+      fill="#DBEAFE" stroke="#3B82F6" stroke-width="1.5"
+      filter="url(#shadow)"
+    />
+    <text
+      x="830" y="567"
+      text-anchor="middle" dominant-baseline="middle"
+      font-family="sans-serif" font-size="12" font-weight="500"
+      fill="#1F2937"
+    >Notify Service</text>
+  </g>
+<g class="node" data-id="pubsub">
+    <rect
+      x="600" y="532"
+      width="140" height="60"
+      rx="6" ry="6"
+      fill="#FEF3C7" stroke="#F59E0B" stroke-width="1.5"
+      filter="url(#shadow)"
+    />
+    <text
+      x="670" y="567"
+      text-anchor="middle" dominant-baseline="middle"
+      font-family="sans-serif" font-size="12" font-weight="500"
+      fill="#1F2937"
+    >Cloud Pub/Sub</text>
+  </g>
+<g class="node" data-id="gcs">
+    <rect
+      x="600" y="622"
+      width="140" height="60"
+      rx="6" ry="6"
+      fill="#E0F2FE" stroke="#0EA5E9" stroke-width="1.5"
+      filter="url(#shadow)"
+    />
+    <text
+      x="670" y="657"
+      text-anchor="middle" dominant-baseline="middle"
+      font-family="sans-serif" font-size="12" font-weight="500"
+      fill="#1F2937"
+    >Cloud Storage</text>
+  </g>
+<g class="node" data-id="bq">
+    <rect
+      x="1290" y="490"
+      width="140" height="60"
+      rx="6" ry="6"
+      fill="#D1FAE5" stroke="#10B981" stroke-width="1.5"
+      filter="url(#shadow)"
+    />
+    <text
+      x="1360" y="525"
+      text-anchor="middle" dominant-baseline="middle"
+      font-family="sans-serif" font-size="12" font-weight="500"
+      fill="#1F2937"
+    >BigQuery</text>
+  </g>
+<g class="node" data-id="spanner">
+    <rect
+      x="970" y="490"
+      width="140" height="60"
+      rx="6" ry="6"
+      fill="#D1FAE5" stroke="#10B981" stroke-width="1.5"
+      filter="url(#shadow)"
+    />
+    <text
+      x="1040" y="525"
+      text-anchor="middle" dominant-baseline="middle"
+      font-family="sans-serif" font-size="12" font-weight="500"
+      fill="#1F2937"
+    >Cloud Spanner</text>
+  </g>
+<g class="node" data-id="dataflow">
+    <rect
+      x="1130" y="490"
+      width="140" height="60"
+      rx="6" ry="6"
+      fill="#FFF7ED" stroke="#F97316" stroke-width="1.5"
+      filter="url(#shadow)"
+    />
+    <text
+      x="1200" y="525"
+      text-anchor="middle" dominant-baseline="middle"
+      font-family="sans-serif" font-size="12" font-weight="500"
+      fill="#1F2937"
+    >Dataflow</text>
+  </g>
+<g class="node" data-id="lambda">
+    <rect
+      x="1595" y="532"
+      width="140" height="60"
+      rx="6" ry="6"
+      fill="#FFF7ED" stroke="#F97316" stroke-width="1.5"
+      filter="url(#shadow)"
+    />
+    <text
+      x="1665" y="567"
+      text-anchor="middle" dominant-baseline="middle"
+      font-family="sans-serif" font-size="12" font-weight="500"
+      fill="#1F2937"
+    >Lambda (mailer)</text>
+  </g>
+<g class="node" data-id="s3">
+    <rect
+      x="1595" y="622"
+      width="140" height="60"
+      rx="6" ry="6"
+      fill="#E0F2FE" stroke="#0EA5E9" stroke-width="1.5"
+      filter="url(#shadow)"
+    />
+    <text
+      x="1665" y="657"
+      text-anchor="middle" dominant-baseline="middle"
+      font-family="sans-serif" font-size="12" font-weight="500"
+      fill="#1F2937"
+    >S3 Backup</text>
+  </g>
+<g class="node" data-id="legacy-db">
+    <rect
+      x="932.5" y="942"
+      width="140" height="60"
+      rx="6" ry="6"
+      fill="#D1FAE5" stroke="#10B981" stroke-width="1.5"
+      filter="url(#shadow)"
+    />
+    <text
+      x="1002.5" y="977"
+      text-anchor="middle" dominant-baseline="middle"
+      font-family="sans-serif" font-size="12" font-weight="500"
+      fill="#1F2937"
+    >Legacy Oracle DB</text>
+  </g>
+<g class="node" data-id="vpn">
+    <rect
+      x="772.5" y="942"
+      width="140" height="60"
+      rx="6" ry="6"
+      fill="#EDE9FE" stroke="#8B5CF6" stroke-width="1.5"
+      filter="url(#shadow)"
+    />
+    <text
+      x="842.5" y="977"
+      text-anchor="middle" dominant-baseline="middle"
+      font-family="sans-serif" font-size="12" font-weight="500"
+      fill="#1F2937"
+    >VPN Gateway</text>
+  </g>
+</g>
+</svg>
