@@ -30,8 +30,10 @@ function rootLayoutOptions(direction: string): LayoutOptions {
     'elk.layered.unnecessaryBendpoints': 'true',
     'elk.spacing.nodeNode': '40',
     'elk.spacing.edgeNode': '20',
-    'elk.spacing.edgeEdge': '10',
-    'elk.padding': '[top=30, left=30, bottom=30, right=30]',
+    'elk.spacing.edgeEdge': '15',
+    // Wide left/right padding gives ELK dedicated lanes for backward (cross-partition) edges
+    // so they route inside the canvas rather than clipping the left border.
+    'elk.padding': '[top=40, left=120, bottom=40, right=60]',
     'elk.hierarchyHandling': 'INCLUDE_CHILDREN',
   };
 }
