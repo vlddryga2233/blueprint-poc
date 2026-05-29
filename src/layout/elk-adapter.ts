@@ -46,6 +46,7 @@ function compoundLayoutOptions(direction: string): LayoutOptions {
     'elk.layered.crossingMinimization.strategy': 'LAYER_SWEEP',
     'elk.spacing.nodeNode': '30',
     'elk.padding': '[top=40, left=20, bottom=20, right=20]',
+    'org.eclipse.elk.contentAlignment': 'H_CENTER V_CENTER',
   };
 }
 
