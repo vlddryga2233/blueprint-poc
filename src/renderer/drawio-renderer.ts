@@ -73,6 +73,10 @@ function buildGroupStyle(group: LayoutGroup): string {
 const EDGE_STYLE =
   'edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;';
 
+const BACKWARD_EDGE_STYLE =
+  'edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;' +
+  'dashed=1;dashPattern=6 3;strokeColor=#9CA3AF;strokeWidth=1.5;';
+
 // ─── XML helpers ──────────────────────────────────────────────────────────────
 
 function esc(value: string): string {
@@ -112,21 +116,46 @@ function renderNodeCell(node: LayoutNode, relX: number, relY: number, parentId: 
   );
 }
 
-function renderEdgeCell(edge: LayoutEdge): string {
-  const meta    = (edge.meta ?? {}) as Record<string, unknown>;
-  const color   = typeof meta.color === 'string' ? meta.color : '#6B7280';
-  const width   = typeof meta.width === 'number' ? meta.width : 1.5;
-  const dash    = typeof meta.dash  === 'string' ? `dashed=1;dashPattern=${meta.dash};` : '';
-  const style   = `${EDGE_STYLE}strokeColor=${color};strokeWidth=${width};${dash}`;
+interface EdgeRenderContext {
+  /** Absolute center Y of each node — used to detect backward edges */
+  nodeCenterY: Map<string, number>;
+  /** Right-side routing channel X, incremented per backward edge to avoid overlap */
+  rightChannelX: () => number;
+}
 
-  const waypoints = edge.points.slice(1, -1); // exclude start/end (draw.io infers from source/target)
+function renderEdgeCell(edge: LayoutEdge, ctx: EdgeRenderContext): string {
+  const meta  = (edge.meta ?? {}) as Record<string, unknown>;
+  const label = edge.label ?? '';
+
+  const srcCY = ctx.nodeCenterY.get(edge.source);
+  const tgtCY = ctx.nodeCenterY.get(edge.target);
+  const isBackward = srcCY !== undefined && tgtCY !== undefined && srcCY > tgtCY;
+
+  let style: string;
+  let waypoints: { x: number; y: number }[];
+
+  if (isBackward) {
+    // Discard ELK's left-side waypoints; route via a dedicated right-margin channel
+    const channelX = ctx.rightChannelX();
+    style = BACKWARD_EDGE_STYLE;
+    waypoints = [
+      { x: channelX, y: Math.round(srcCY) },
+      { x: channelX, y: Math.round(tgtCY) },
+    ];
+  } else {
+    const color = typeof meta.color === 'string' ? meta.color : '#6B7280';
+    const width = typeof meta.width === 'number' ? meta.width : 1.5;
+    const dash  = typeof meta.dash  === 'string' ? `dashed=1;dashPattern=${meta.dash};` : '';
+    style = `${EDGE_STYLE}strokeColor=${color};strokeWidth=${width};${dash}`;
+    waypoints = edge.points.slice(1, -1);
+  }
+
   const pointsXml = waypoints.length > 0
     ? `\n      <Array as="points">\n` +
       waypoints.map((p) => `        <mxPoint${attr('x', Math.round(p.x))}${attr('y', Math.round(p.y))} />`).join('\n') +
       `\n      </Array>`
     : '';
 
-  const label = edge.label ?? '';
   return (
     `  <mxCell${attr('id', edge.id)}${attr('value', label)}` +
     ` style="${esc(style)}" edge="1"` +
@@ -197,9 +226,23 @@ export function renderDrawio(layout: LayoutResult, title = 'Diagram'): string {
     cells.push(renderNodeCell(n, relX, relY, parentId));
   }
 
-  // Edges
+  // Edges — build routing context first
+  const nodeCenterY = new Map<string, number>();
+  for (const n of layout.nodes) nodeCenterY.set(n.id, n.y + n.height / 2);
+
+  // Allocate right-side channels for backward edges (right padding is ~60px → start at rightEdge-20)
+  const rightEdge = layout.width - 20;
+  let nextChannelX = rightEdge;
+  const rightChannelX = (): number => {
+    const x = nextChannelX;
+    nextChannelX -= 18; // each backward edge gets its own lane
+    return x;
+  };
+
+  const edgeCtx: EdgeRenderContext = { nodeCenterY, rightChannelX };
+
   for (const e of layout.edges) {
-    cells.push(renderEdgeCell(e));
+    cells.push(renderEdgeCell(e, edgeCtx));
   }
 
   return [
