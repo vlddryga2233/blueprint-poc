@@ -71,8 +71,7 @@ function buildGroupStyle(group: LayoutGroup): string {
 }
 
 const EDGE_STYLE =
-  'edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;' +
-  'exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;';
+  'edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;';
 
 // ─── XML helpers ──────────────────────────────────────────────────────────────
 
