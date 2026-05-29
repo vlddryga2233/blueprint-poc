@@ -61,6 +61,8 @@ export const GroupSchema = z.object({
   type: GroupTypeSchema.default('generic'),
   /** Parent group id — enables nested groups */
   parent: z.string().optional(),
+  /** Arbitrary ELK layout options applied directly to this compound node */
+  layoutOptions: z.record(z.string(), z.string()).optional(),
   meta: z.record(z.string(), z.unknown()).optional(),
 });
 export type DiagramGroup = z.infer<typeof GroupSchema>;

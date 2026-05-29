@@ -77,7 +77,7 @@ function buildElkNode(node: DiagramNode): ElkNode {
 function buildElkGroup(group: DiagramGroup, direction: string): ElkNode {
   return {
     id: group.id,
-    layoutOptions: compoundLayoutOptions(direction),
+    layoutOptions: { ...compoundLayoutOptions(direction), ...(group.layoutOptions ?? {}) },
     children: [],
     edges: [],
     ports: [],
