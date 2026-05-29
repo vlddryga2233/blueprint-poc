@@ -77,13 +77,19 @@ function buildElkNode(node: DiagramNode): ElkNode {
 }
 
 function buildElkGroup(group: DiagramGroup, direction: string): ElkNode {
-  const minSizeOptions: Record<string, string> =
-    group.minWidth != null || group.minHeight != null
-      ? {
-          'org.eclipse.elk.nodeSize.constraints': 'MINIMUM_SIZE',
-          'org.eclipse.elk.nodeSize.minimum': `(${group.minWidth ?? 0}, ${group.minHeight ?? 0})`,
-        }
-      : {};
+  const minSizeOptions: Record<string, string> = (() => {
+    if (group.minWidth == null && group.minHeight == null) return {};
+    const w = group.minWidth ?? 0;
+    const h = group.minHeight ?? 0;
+    // ELK nodeSize.minimum uses (primaryAxis, secondaryAxis).
+    // For DOWN/UP the primary axis is vertical (height), so we must swap.
+    const [first, second] =
+      direction === 'DOWN' || direction === 'UP' ? [h, w] : [w, h];
+    return {
+      'org.eclipse.elk.nodeSize.constraints': 'MINIMUM_SIZE',
+      'org.eclipse.elk.nodeSize.minimum': `(${first}, ${second})`,
+    };
+  })();
 
   return {
     id: group.id,
