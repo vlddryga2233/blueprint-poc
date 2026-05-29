@@ -112,17 +112,39 @@ function renderNodeCell(node: LayoutNode, relX: number, relY: number, parentId: 
   );
 }
 
-function renderEdgeCell(edge: LayoutEdge): string {
+function renderEdgeCell(
+  edge: LayoutEdge,
+  nodeParentMap: Map<string, string>,
+  absPos: Map<string, { x: number; y: number }>,
+): string {
   const meta    = (edge.meta ?? {}) as Record<string, unknown>;
   const color   = typeof meta.color === 'string' ? meta.color : '#6B7280';
   const width   = typeof meta.width === 'number' ? meta.width : 1.5;
   const dash    = typeof meta.dash  === 'string' ? `dashed=1;dashPattern=${meta.dash};` : '';
   const style   = `${EDGE_STYLE}strokeColor=${color};strokeWidth=${width};${dash}`;
 
-  const waypoints = edge.points.slice(1, -1); // exclude start/end (draw.io infers from source/target)
+  const srcParent = nodeParentMap.get(edge.source) ?? '1';
+  const tgtParent = nodeParentMap.get(edge.target) ?? '1';
+
+  // When source and target are in the same container, the edge must be a child
+  // of that container. An edge with parent="1" referencing nodes inside a
+  // container will appear with a disconnected (floating) endpoint in draw.io.
+  let edgeParent = '1';
+  let wpOffsetX  = 0;
+  let wpOffsetY  = 0;
+
+  if (srcParent === tgtParent && srcParent !== '1') {
+    edgeParent = srcParent;
+    const grpAbs = absPos.get(srcParent);
+    if (grpAbs) { wpOffsetX = grpAbs.x; wpOffsetY = grpAbs.y; }
+  }
+
+  const waypoints = edge.points.slice(1, -1);
   const pointsXml = waypoints.length > 0
     ? `\n      <Array as="points">\n` +
-      waypoints.map((p) => `        <mxPoint${attr('x', Math.round(p.x))}${attr('y', Math.round(p.y))} />`).join('\n') +
+      waypoints.map((p) =>
+        `        <mxPoint${attr('x', Math.round(p.x - wpOffsetX))}${attr('y', Math.round(p.y - wpOffsetY))} />`
+      ).join('\n') +
       `\n      </Array>`
     : '';
 
@@ -130,7 +152,7 @@ function renderEdgeCell(edge: LayoutEdge): string {
   return (
     `  <mxCell${attr('id', edge.id)}${attr('value', label)}` +
     ` style="${esc(style)}" edge="1"` +
-    `${attr('source', edge.source)}${attr('target', edge.target)} parent="1">\n` +
+    `${attr('source', edge.source)}${attr('target', edge.target)}${attr('parent', edgeParent)}>\n` +
     `    <mxGeometry relative="1" as="geometry">${pointsXml}\n    </mxGeometry>\n` +
     `  </mxCell>`
   );
@@ -182,6 +204,12 @@ export function renderDrawio(layout: LayoutResult, title = 'Diagram'): string {
 
   const cells: string[] = [];
 
+  // Build node→direct-parent-group map (needed for edge parent resolution)
+  const nodeParentMap = new Map<string, string>();
+  for (const n of layout.nodes) {
+    nodeParentMap.set(n.id, findNodeParent(n));
+  }
+
   // Groups
   for (const g of sortedGroups) {
     const rel = relative(g.x, g.y, g.parent);
@@ -199,7 +227,7 @@ export function renderDrawio(layout: LayoutResult, title = 'Diagram'): string {
 
   // Edges
   for (const e of layout.edges) {
-    cells.push(renderEdgeCell(e));
+    cells.push(renderEdgeCell(e, nodeParentMap, absPos));
   }
 
   return [
