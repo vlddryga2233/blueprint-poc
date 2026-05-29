@@ -72,6 +72,14 @@ export const DiagramInputSchema = z.object({
   /** Hint for output canvas size. ELK may produce a larger layout. */
   width: z.number().positive().default(1200),
   height: z.number().positive().default(900),
+  /**
+   * Primary flow direction for the layered layout.
+   * - RIGHT (default): layers are columns flowing left → right (good for pipelines)
+   * - DOWN: layers are rows flowing top → bottom (good for hub-and-spoke, wider diagrams)
+   */
+  direction: z.enum(['RIGHT', 'DOWN', 'LEFT', 'UP']).default('RIGHT'),
+  /** Arbitrary ELK layout option overrides merged on top of defaults (root graph only). */
+  layoutOverrides: z.record(z.string(), z.string()).optional(),
   nodes: z.array(NodeSchema).min(1),
   edges: z.array(EdgeSchema).default([]),
   groups: z.array(GroupSchema).default([]),

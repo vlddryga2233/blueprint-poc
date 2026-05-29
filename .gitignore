@@ -1,3 +1,5 @@
 examples/output.*
 dist/
 node_modules/
+genai-platform.json
+combinations/

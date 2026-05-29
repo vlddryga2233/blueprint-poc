@@ -20,29 +20,32 @@ const NODE_DEFAULTS = {
 
 // ─── ELK layout options ───────────────────────────────────────────────────────
 
-const ROOT_LAYOUT_OPTIONS: LayoutOptions = {
-  'elk.algorithm': 'layered',
-  'elk.direction': 'RIGHT',
-  'elk.edgeRouting': 'ORTHOGONAL',
-  'elk.layered.crossingMinimization.strategy': 'LAYER_SWEEP',
-  'elk.layered.nodePlacement.strategy': 'BRANDES_KOEPF',
-  'elk.layered.unnecessaryBendpoints': 'true',
-  'elk.spacing.nodeNode': '40',
-  'elk.spacing.edgeNode': '20',
-  'elk.spacing.edgeEdge': '10',
-  'elk.padding': '[top=30, left=30, bottom=30, right=30]',
-  // Ensure compound nodes expand to fit children
-  'elk.hierarchyHandling': 'INCLUDE_CHILDREN',
-};
+function rootLayoutOptions(direction: string): LayoutOptions {
+  return {
+    'elk.algorithm': 'layered',
+    'elk.direction': direction,
+    'elk.edgeRouting': 'ORTHOGONAL',
+    'elk.layered.crossingMinimization.strategy': 'LAYER_SWEEP',
+    'elk.layered.nodePlacement.strategy': 'BRANDES_KOEPF',
+    'elk.layered.unnecessaryBendpoints': 'true',
+    'elk.spacing.nodeNode': '40',
+    'elk.spacing.edgeNode': '20',
+    'elk.spacing.edgeEdge': '10',
+    'elk.padding': '[top=30, left=30, bottom=30, right=30]',
+    'elk.hierarchyHandling': 'INCLUDE_CHILDREN',
+  };
+}
 
-const COMPOUND_LAYOUT_OPTIONS: LayoutOptions = {
-  'elk.algorithm': 'layered',
-  'elk.direction': 'RIGHT',
-  'elk.edgeRouting': 'ORTHOGONAL',
-  'elk.layered.crossingMinimization.strategy': 'LAYER_SWEEP',
-  'elk.spacing.nodeNode': '30',
-  'elk.padding': '[top=40, left=20, bottom=20, right=20]',
-};
+function compoundLayoutOptions(direction: string): LayoutOptions {
+  return {
+    'elk.algorithm': 'layered',
+    'elk.direction': direction,
+    'elk.edgeRouting': 'ORTHOGONAL',
+    'elk.layered.crossingMinimization.strategy': 'LAYER_SWEEP',
+    'elk.spacing.nodeNode': '30',
+    'elk.padding': '[top=40, left=20, bottom=20, right=20]',
+  };
+}
 
 // ─── Port direction → ELK port side ──────────────────────────────────────────
 
@@ -71,10 +74,10 @@ function buildElkNode(node: DiagramNode): ElkNode {
   };
 }
 
-function buildElkGroup(group: DiagramGroup): ElkNode {
+function buildElkGroup(group: DiagramGroup, direction: string): ElkNode {
   return {
     id: group.id,
-    layoutOptions: COMPOUND_LAYOUT_OPTIONS,
+    layoutOptions: compoundLayoutOptions(direction),
     children: [],
     edges: [],
     ports: [],
@@ -86,9 +89,11 @@ function buildElkGroup(group: DiagramGroup): ElkNode {
 export async function computeLayout(input: DiagramInput): Promise<LayoutResult> {
   const elk = new ELK();
 
+  const direction = input.direction ?? 'RIGHT';
+
   // Index groups and nodes for quick lookup
   const groupMap = new Map<string, ElkNode>(
-    input.groups.map((g) => [g.id, buildElkGroup(g)]),
+    input.groups.map((g) => [g.id, buildElkGroup(g, direction)]),
   );
   const nodeMap = new Map<string, ElkNode>(
     input.nodes.map((n) => [n.id, buildElkNode(n)]),
@@ -183,7 +188,7 @@ export async function computeLayout(input: DiagramInput): Promise<LayoutResult> 
 
   const elkGraph: ElkNode = {
     id: 'root',
-    layoutOptions: ROOT_LAYOUT_OPTIONS,
+    layoutOptions: { ...rootLayoutOptions(direction), ...(input.layoutOverrides ?? {}) },
     children: rootChildren,
     edges: elkEdges,
   };
@@ -233,15 +238,24 @@ export async function computeLayout(input: DiagramInput): Promise<LayoutResult> 
 
   collectNodes(result);
 
-  // Build a lookup: node/group id → absolute {x, y} for offset resolution
+  // Build a lookup: node/group id → absolute {x, y} and {width, height} for offset + fallback
   const absolutePos = new Map<string, { x: number; y: number }>();
+  const nodeSize = new Map<string, { w: number; h: number }>();
   absolutePos.set('root', { x: 0, y: 0 });
-  for (const n of layoutNodes)  absolutePos.set(n.id, { x: n.x, y: n.y });
-  for (const g of layoutGroups) absolutePos.set(g.id, { x: g.x, y: g.y });
+  for (const n of layoutNodes) {
+    absolutePos.set(n.id, { x: n.x, y: n.y });
+    nodeSize.set(n.id, { w: n.width, h: n.height });
+  }
+  for (const g of layoutGroups) {
+    absolutePos.set(g.id, { x: g.x, y: g.y });
+    nodeSize.set(g.id, { w: g.width, h: g.height });
+  }
 
   // With hierarchyHandling=INCLUDE_CHILDREN, ELK places ALL edges on the root
   // but each edge carries a `container` field indicating the logical owner.
   // Edge section coordinates are relative to that container's position.
+  // Non-layered algorithms (force, stress, mrtree, rectpacking) don't produce
+  // sections — fall back to a straight line between node centers.
   const layoutEdges: LayoutEdge[] = [];
 
   function collectEdges(elkNode: ElkNode): void {
@@ -255,17 +269,36 @@ export async function computeLayout(input: DiagramInput): Promise<LayoutResult> 
       const offsetX = containerPos.x;
       const offsetY = containerPos.y;
 
+      const sections: any[] = (elkEdge as any).sections ?? [];
       const points: Point[] = [];
 
-      for (const section of (elkEdge as any).sections ?? []) {
-        if (section.startPoint) {
-          points.push({ x: section.startPoint.x + offsetX, y: section.startPoint.y + offsetY });
+      if (sections.length > 0) {
+        for (const section of sections) {
+          if (section.startPoint) {
+            points.push({ x: section.startPoint.x + offsetX, y: section.startPoint.y + offsetY });
+          }
+          for (const bp of section.bendPoints ?? []) {
+            points.push({ x: bp.x + offsetX, y: bp.y + offsetY });
+          }
+          if (section.endPoint) {
+            points.push({ x: section.endPoint.x + offsetX, y: section.endPoint.y + offsetY });
+          }
         }
-        for (const bp of section.bendPoints ?? []) {
-          points.push({ x: bp.x + offsetX, y: bp.y + offsetY });
-        }
-        if (section.endPoint) {
-          points.push({ x: section.endPoint.x + offsetX, y: section.endPoint.y + offsetY });
+      } else {
+        // Fallback: straight line between the centers of source and target nodes
+        const srcPos  = absolutePos.get(domainEdge.source);
+        const tgtPos  = absolutePos.get(domainEdge.target);
+        const srcSize = nodeSize.get(domainEdge.source);
+        const tgtSize = nodeSize.get(domainEdge.target);
+        if (srcPos && tgtPos && srcSize && tgtSize) {
+          points.push({
+            x: srcPos.x + srcSize.w / 2,
+            y: srcPos.y + srcSize.h / 2,
+          });
+          points.push({
+            x: tgtPos.x + tgtSize.w / 2,
+            y: tgtPos.y + tgtSize.h / 2,
+          });
         }
       }
 
