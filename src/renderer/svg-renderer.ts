@@ -161,8 +161,19 @@ export function renderSvg(layout: LayoutResult, opts: RenderOptions = {}): strin
   // Offset group to apply padding
   parts.push(`<g transform="translate(${padding}, ${padding})">`);
 
-  // Render in z-order: groups (bottom) → edges → nodes (top)
-  for (const group of layout.groups) {
+  // Render in z-order: groups depth-first (parents before children) → edges → nodes (top)
+  const groupDepth = new Map<string, number>();
+  function getDepth(g: LayoutGroup): number {
+    if (groupDepth.has(g.id)) return groupDepth.get(g.id)!;
+    const d = g.parent
+      ? 1 + getDepth(layout.groups.find((p) => p.id === g.parent)!)
+      : 0;
+    groupDepth.set(g.id, d);
+    return d;
+  }
+  const sortedGroups = [...layout.groups].sort((a, b) => getDepth(a) - getDepth(b));
+
+  for (const group of sortedGroups) {
     parts.push(renderGroup(group));
   }
   for (const edge of layout.edges) {

@@ -122,6 +122,7 @@ export interface LayoutGroup {
   y: number;
   width: number;
   height: number;
+  parent?: string;
   meta?: Record<string, unknown>;
 }
 

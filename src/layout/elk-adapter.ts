@@ -227,6 +227,7 @@ export async function computeLayout(input: DiagramInput): Promise<LayoutResult> 
         y: absY,
         width: elkNode.width ?? 200,
         height: elkNode.height ?? 200,
+        parent: domainGroup.parent,
         meta: domainGroup.meta,
       });
     }
