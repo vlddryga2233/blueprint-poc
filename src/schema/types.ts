@@ -61,6 +61,10 @@ export const GroupSchema = z.object({
   type: GroupTypeSchema.default('generic'),
   /** Parent group id — enables nested groups */
   parent: z.string().optional(),
+  /** Minimum width in px — translated to ELK nodeSize.minimum */
+  minWidth: z.number().positive().optional(),
+  /** Minimum height in px — translated to ELK nodeSize.minimum */
+  minHeight: z.number().positive().optional(),
   /** Arbitrary ELK layout options applied directly to this compound node */
   layoutOptions: z.record(z.string(), z.string()).optional(),
   meta: z.record(z.string(), z.unknown()).optional(),

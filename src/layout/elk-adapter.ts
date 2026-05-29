@@ -77,9 +77,17 @@ function buildElkNode(node: DiagramNode): ElkNode {
 }
 
 function buildElkGroup(group: DiagramGroup, direction: string): ElkNode {
+  const minSizeOptions: Record<string, string> =
+    group.minWidth != null || group.minHeight != null
+      ? {
+          'org.eclipse.elk.nodeSize.constraints': 'MINIMUM_SIZE',
+          'org.eclipse.elk.nodeSize.minimum': `(${group.minWidth ?? 0}, ${group.minHeight ?? 0})`,
+        }
+      : {};
+
   return {
     id: group.id,
-    layoutOptions: { ...compoundLayoutOptions(direction), ...(group.layoutOptions ?? {}) },
+    layoutOptions: { ...compoundLayoutOptions(direction), ...minSizeOptions, ...(group.layoutOptions ?? {}) },
     children: [],
     edges: [],
     ports: [],
