@@ -10,7 +10,7 @@ async function generate(inputPath: string, outputDir: string): Promise<void> {
   const raw = JSON.parse(fs.readFileSync(inputPath, 'utf-8'));
   const input: DiagramInput = DiagramInputSchema.parse(raw);
 
-  console.log(`Laying out "${input.title ?? 'diagram'}" (${input.nodes.length} nodes, ${input.edges.length} edges)…`);
+  console.log(`Laying out "${input.title ?? 'diagram'}" (${input.resources.length} resources, ${input.connections.length} connections)…`);
 
   const layout = await computeLayout(input);
 

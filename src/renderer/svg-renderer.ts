@@ -1,8 +1,17 @@
-import type { LayoutResult, LayoutNode, LayoutEdge, LayoutGroup, NodeType, GroupType } from '../schema/index.js';
+import type {
+  LayoutResult,
+  LayoutResource,
+  LayoutConnection,
+  LayoutProject,
+  LayoutCloud,
+  ResourceType,
+  ProjectType,
+  CloudProvider,
+} from '../schema/index.js';
 
 // ─── Color palettes ───────────────────────────────────────────────────────────
 
-const NODE_COLORS: Record<NodeType, { fill: string; stroke: string; icon: string }> = {
+const RESOURCE_COLORS: Record<ResourceType, { fill: string; stroke: string; icon: string }> = {
   service:      { fill: '#DBEAFE', stroke: '#3B82F6', icon: '⬡' },
   database:     { fill: '#D1FAE5', stroke: '#10B981', icon: '🗄' },
   queue:        { fill: '#FEF3C7', stroke: '#F59E0B', icon: '⇶' },
@@ -13,13 +22,21 @@ const NODE_COLORS: Record<NodeType, { fill: string; stroke: string; icon: string
   generic:      { fill: '#F3F4F6', stroke: '#6B7280', icon: '□' },
 };
 
-const GROUP_COLORS: Record<GroupType, { fill: string; stroke: string }> = {
+const PROJECT_COLORS: Record<ProjectType, { fill: string; stroke: string }> = {
   vpc:       { fill: '#FEF9C3', stroke: '#CA8A04' },
   subnet:    { fill: '#F0FDF4', stroke: '#16A34A' },
   namespace: { fill: '#EFF6FF', stroke: '#2563EB' },
   region:    { fill: '#FDF4FF', stroke: '#9333EA' },
   zone:      { fill: '#FFF7ED', stroke: '#EA580C' },
   generic:   { fill: '#F9FAFB', stroke: '#9CA3AF' },
+};
+
+const CLOUD_COLORS: Record<CloudProvider, { fill: string; stroke: string }> = {
+  gcp:          { fill: '#FEF9C3', stroke: '#CA8A04' },
+  aws:          { fill: '#FFF7ED', stroke: '#F97316' },
+  azure:        { fill: '#EFF6FF', stroke: '#2563EB' },
+  'on-premise': { fill: '#F0FDF4', stroke: '#16A34A' },
+  generic:      { fill: '#F9FAFB', stroke: '#9CA3AF' },
 };
 
 // ─── SVG primitives ───────────────────────────────────────────────────────────
@@ -32,39 +49,60 @@ function escapeXml(str: string): string {
     .replace(/"/g, '&quot;');
 }
 
-function renderGroup(group: LayoutGroup): string {
-  const colors = GROUP_COLORS[group.type] ?? GROUP_COLORS.generic;
-  const r = 8; // corner radius
+function renderCloud(cloud: LayoutCloud): string {
+  const colors = CLOUD_COLORS[cloud.provider] ?? CLOUD_COLORS.generic;
+  const r = 8;
 
   return `
-  <g class="group" data-id="${escapeXml(group.id)}">
+  <g class="cloud" data-id="${escapeXml(cloud.id)}">
     <rect
-      x="${group.x}" y="${group.y}"
-      width="${group.width}" height="${group.height}"
+      x="${cloud.x}" y="${cloud.y}"
+      width="${cloud.width}" height="${cloud.height}"
       rx="${r}" ry="${r}"
       fill="${colors.fill}" stroke="${colors.stroke}"
       stroke-width="1.5" stroke-dasharray="6 3"
     />
     <text
-      x="${group.x + 10}" y="${group.y + 16}"
+      x="${cloud.x + 10}" y="${cloud.y + 16}"
       font-family="monospace" font-size="11" font-weight="600"
       fill="${colors.stroke}" opacity="0.85"
-    >${escapeXml(group.label)}</text>
+    >${escapeXml(cloud.label)}</text>
   </g>`.trim();
 }
 
-function renderNode(node: LayoutNode): string {
-  const colors = NODE_COLORS[node.type] ?? NODE_COLORS.generic;
+function renderProject(project: LayoutProject): string {
+  const colors = PROJECT_COLORS[project.type] ?? PROJECT_COLORS.generic;
+  const r = 8;
+
+  return `
+  <g class="project" data-id="${escapeXml(project.id)}">
+    <rect
+      x="${project.x}" y="${project.y}"
+      width="${project.width}" height="${project.height}"
+      rx="${r}" ry="${r}"
+      fill="${colors.fill}" stroke="${colors.stroke}"
+      stroke-width="1.5" stroke-dasharray="6 3"
+    />
+    <text
+      x="${project.x + 10}" y="${project.y + 16}"
+      font-family="monospace" font-size="11" font-weight="600"
+      fill="${colors.stroke}" opacity="0.85"
+    >${escapeXml(project.label)}</text>
+  </g>`.trim();
+}
+
+function renderResource(resource: LayoutResource): string {
+  const colors = RESOURCE_COLORS[resource.type] ?? RESOURCE_COLORS.generic;
   const r = 6;
-  const cx = node.x + node.width / 2;
-  const cy = node.y + node.height / 2;
+  const cx = resource.x + resource.width / 2;
+  const cy = resource.y + resource.height / 2;
   const labelY = cy + 5;
 
   return `
-  <g class="node" data-id="${escapeXml(node.id)}">
+  <g class="resource" data-id="${escapeXml(resource.id)}">
     <rect
-      x="${node.x}" y="${node.y}"
-      width="${node.width}" height="${node.height}"
+      x="${resource.x}" y="${resource.y}"
+      width="${resource.width}" height="${resource.height}"
       rx="${r}" ry="${r}"
       fill="${colors.fill}" stroke="${colors.stroke}" stroke-width="1.5"
       filter="url(#shadow)"
@@ -74,7 +112,7 @@ function renderNode(node: LayoutNode): string {
       text-anchor="middle" dominant-baseline="middle"
       font-family="sans-serif" font-size="12" font-weight="500"
       fill="#1F2937"
-    >${escapeXml(node.label)}</text>
+    >${escapeXml(resource.label)}</text>
   </g>`.trim();
 }
 
@@ -82,12 +120,12 @@ function pointsToPolyline(points: { x: number; y: number }[]): string {
   return points.map((p) => `${p.x},${p.y}`).join(' ');
 }
 
-function renderEdge(edge: LayoutEdge): string {
-  if (edge.points.length < 2) return '';
+function renderConnection(conn: LayoutConnection): string {
+  if (conn.points.length < 2) return '';
 
-  const pts = pointsToPolyline(edge.points);
-  const last = edge.points[edge.points.length - 1];
-  const prev = edge.points[edge.points.length - 2];
+  const pts = pointsToPolyline(conn.points);
+  const last = conn.points[conn.points.length - 1];
+  const prev = conn.points[conn.points.length - 2];
 
   // Compute arrowhead angle from last segment
   const dx = last.x - prev.x;
@@ -96,24 +134,22 @@ function renderEdge(edge: LayoutEdge): string {
 
   const parts: string[] = [];
 
-  // Edge line
   parts.push(`
   <polyline
     points="${pts}"
     fill="none" stroke="#6B7280" stroke-width="1.5"
     marker-end="url(#arrowhead)"
-    class="edge"
-    data-id="${escapeXml(edge.id)}"
+    class="connection"
+    data-id="${escapeXml(conn.id)}"
   />`);
 
-  // Edge label (midpoint)
-  if (edge.label) {
-    const mid = edge.points[Math.floor(edge.points.length / 2)];
+  if (conn.label) {
+    const mid = conn.points[Math.floor(conn.points.length / 2)];
     parts.push(`
   <text
     x="${mid.x + 4}" y="${mid.y - 5}"
     font-family="sans-serif" font-size="10" fill="#6B7280"
-  >${escapeXml(edge.label)}</text>`);
+  >${escapeXml(conn.label)}</text>`);
   }
 
   return parts.join('');
@@ -155,32 +191,33 @@ export function renderSvg(layout: LayoutResult, opts: RenderOptions = {}): strin
   );
   parts.push(renderDefs());
 
-  // Background
   parts.push(`<rect width="${vw}" height="${vh}" fill="${background}" />`);
-
-  // Offset group to apply padding
   parts.push(`<g transform="translate(${padding}, ${padding})">`);
 
-  // Render in z-order: groups depth-first (parents before children) → edges → nodes (top)
-  const groupDepth = new Map<string, number>();
-  function getDepth(g: LayoutGroup): number {
-    if (groupDepth.has(g.id)) return groupDepth.get(g.id)!;
-    const d = g.parent
-      ? 1 + getDepth(layout.groups.find((p) => p.id === g.parent)!)
-      : 0;
-    groupDepth.set(g.id, d);
+  // Render in z-order: clouds → projects (depth-sorted) → connections → resources (top)
+  const projectDepth = new Map<string, number>();
+  function getProjectDepth(p: LayoutProject): number {
+    if (projectDepth.has(p.id)) return projectDepth.get(p.id)!;
+    const parentProject = layout.projects.find((pp) => pp.id === p.parent);
+    const d = parentProject ? 1 + getProjectDepth(parentProject) : 1;
+    projectDepth.set(p.id, d);
     return d;
   }
-  const sortedGroups = [...layout.groups].sort((a, b) => getDepth(a) - getDepth(b));
+  const sortedProjects = [...layout.projects].sort(
+    (a, b) => getProjectDepth(a) - getProjectDepth(b),
+  );
 
-  for (const group of sortedGroups) {
-    parts.push(renderGroup(group));
+  for (const cloud of layout.clouds) {
+    parts.push(renderCloud(cloud));
   }
-  for (const edge of layout.edges) {
-    parts.push(renderEdge(edge));
+  for (const project of sortedProjects) {
+    parts.push(renderProject(project));
   }
-  for (const node of layout.nodes) {
-    parts.push(renderNode(node));
+  for (const conn of layout.connections) {
+    parts.push(renderConnection(conn));
+  }
+  for (const resource of layout.resources) {
+    parts.push(renderResource(resource));
   }
 
   parts.push('</g>');

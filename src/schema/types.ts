@@ -1,51 +1,33 @@
 import { z } from 'zod';
 
-// ─── Node ────────────────────────────────────────────────────────────────────
+// ─── Cloud ───────────────────────────────────────────────────────────────────
 
-export const NodeTypeSchema = z.enum([
-  'service',
-  'database',
-  'queue',
-  'gateway',
-  'loadbalancer',
-  'storage',
-  'function',
+export const CloudProviderSchema = z.enum([
+  'gcp',
+  'aws',
+  'azure',
+  'on-premise',
   'generic',
 ]);
-export type NodeType = z.infer<typeof NodeTypeSchema>;
+export type CloudProvider = z.infer<typeof CloudProviderSchema>;
 
-export const NodeSchema = z.object({
+export const CloudSchema = z.object({
   id: z.string().min(1),
   label: z.string().min(1),
-  type: NodeTypeSchema.default('generic'),
-  /** Parent group id — makes this node a child of that group */
-  group: z.string().optional(),
-  /** Override node dimensions */
-  width: z.number().positive().optional(),
-  height: z.number().positive().optional(),
-  /** Arbitrary metadata for the renderer (icons, colors, etc.) */
+  provider: CloudProviderSchema.default('generic'),
+  /** Minimum width in px */
+  minWidth: z.number().positive().optional(),
+  /** Minimum height in px */
+  minHeight: z.number().positive().optional(),
+  /** Arbitrary ELK layout options applied directly to this compound node */
+  layoutOptions: z.record(z.string(), z.string()).optional(),
   meta: z.record(z.string(), z.unknown()).optional(),
 });
-export type DiagramNode = z.infer<typeof NodeSchema>;
+export type DiagramCloud = z.infer<typeof CloudSchema>;
 
-// ─── Edge ────────────────────────────────────────────────────────────────────
+// ─── Project ─────────────────────────────────────────────────────────────────
 
-export const EdgeSchema = z.object({
-  id: z.string().min(1),
-  source: z.string().min(1),
-  target: z.string().min(1),
-  label: z.string().optional(),
-  /** Which side of the source node the edge leaves from */
-  sourcePort: z.enum(['north', 'south', 'east', 'west']).optional(),
-  /** Which side of the target node the edge arrives at */
-  targetPort: z.enum(['north', 'south', 'east', 'west']).optional(),
-  meta: z.record(z.string(), z.unknown()).optional(),
-});
-export type DiagramEdge = z.infer<typeof EdgeSchema>;
-
-// ─── Group ───────────────────────────────────────────────────────────────────
-
-export const GroupTypeSchema = z.enum([
+export const ProjectTypeSchema = z.enum([
   'vpc',
   'subnet',
   'namespace',
@@ -53,13 +35,15 @@ export const GroupTypeSchema = z.enum([
   'zone',
   'generic',
 ]);
-export type GroupType = z.infer<typeof GroupTypeSchema>;
+export type ProjectType = z.infer<typeof ProjectTypeSchema>;
 
-export const GroupSchema = z.object({
+export const ProjectSchema = z.object({
   id: z.string().min(1),
   label: z.string().min(1),
-  type: GroupTypeSchema.default('generic'),
-  /** Parent group id — enables nested groups */
+  type: ProjectTypeSchema.default('generic'),
+  /** Parent cloud id — places this project inside a cloud */
+  cloud: z.string().optional(),
+  /** Parent project id — enables nested projects */
   parent: z.string().optional(),
   /** Minimum width in px — translated to ELK nodeSize.minimum */
   minWidth: z.number().positive().optional(),
@@ -69,7 +53,50 @@ export const GroupSchema = z.object({
   layoutOptions: z.record(z.string(), z.string()).optional(),
   meta: z.record(z.string(), z.unknown()).optional(),
 });
-export type DiagramGroup = z.infer<typeof GroupSchema>;
+export type DiagramProject = z.infer<typeof ProjectSchema>;
+
+// ─── Resource ────────────────────────────────────────────────────────────────
+
+export const ResourceTypeSchema = z.enum([
+  'service',
+  'database',
+  'queue',
+  'gateway',
+  'loadbalancer',
+  'storage',
+  'function',
+  'generic',
+]);
+export type ResourceType = z.infer<typeof ResourceTypeSchema>;
+
+export const ResourceSchema = z.object({
+  id: z.string().min(1),
+  label: z.string().min(1),
+  type: ResourceTypeSchema.default('generic'),
+  /** Parent project id — places this resource inside a project */
+  project: z.string().optional(),
+  /** Override resource dimensions */
+  width: z.number().positive().optional(),
+  height: z.number().positive().optional(),
+  /** Arbitrary metadata for the renderer (icons, colors, etc.) */
+  meta: z.record(z.string(), z.unknown()).optional(),
+});
+export type DiagramResource = z.infer<typeof ResourceSchema>;
+
+// ─── Connection ──────────────────────────────────────────────────────────────
+
+export const ConnectionSchema = z.object({
+  id: z.string().min(1),
+  source: z.string().min(1),
+  target: z.string().min(1),
+  label: z.string().optional(),
+  /** Which side of the source resource the connection leaves from */
+  sourcePort: z.enum(['north', 'south', 'east', 'west']).optional(),
+  /** Which side of the target resource the connection arrives at */
+  targetPort: z.enum(['north', 'south', 'east', 'west']).optional(),
+  meta: z.record(z.string(), z.unknown()).optional(),
+});
+export type DiagramConnection = z.infer<typeof ConnectionSchema>;
 
 // ─── Diagram Input ───────────────────────────────────────────────────────────
 
@@ -86,9 +113,10 @@ export const DiagramInputSchema = z.object({
   direction: z.enum(['RIGHT', 'DOWN', 'LEFT', 'UP']).default('RIGHT'),
   /** Arbitrary ELK layout option overrides merged on top of defaults (root graph only). */
   layoutOverrides: z.record(z.string(), z.string()).optional(),
-  nodes: z.array(NodeSchema).min(1),
-  edges: z.array(EdgeSchema).default([]),
-  groups: z.array(GroupSchema).default([]),
+  clouds: z.array(CloudSchema).default([]),
+  projects: z.array(ProjectSchema).default([]),
+  resources: z.array(ResourceSchema).min(1),
+  connections: z.array(ConnectionSchema).default([]),
 });
 export type DiagramInput = z.infer<typeof DiagramInputSchema>;
 
@@ -99,10 +127,10 @@ export interface Point {
   y: number;
 }
 
-export interface LayoutNode {
+export interface LayoutResource {
   id: string;
   label: string;
-  type: NodeType;
+  type: ResourceType;
   x: number;
   y: number;
   width: number;
@@ -110,7 +138,7 @@ export interface LayoutNode {
   meta?: Record<string, unknown>;
 }
 
-export interface LayoutEdge {
+export interface LayoutConnection {
   id: string;
   source: string;
   target: string;
@@ -120,10 +148,10 @@ export interface LayoutEdge {
   meta?: Record<string, unknown>;
 }
 
-export interface LayoutGroup {
+export interface LayoutProject {
   id: string;
   label: string;
-  type: GroupType;
+  type: ProjectType;
   x: number;
   y: number;
   width: number;
@@ -132,10 +160,22 @@ export interface LayoutGroup {
   meta?: Record<string, unknown>;
 }
 
+export interface LayoutCloud {
+  id: string;
+  label: string;
+  provider: CloudProvider;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  meta?: Record<string, unknown>;
+}
+
 export interface LayoutResult {
   width: number;
   height: number;
-  nodes: LayoutNode[];
-  edges: LayoutEdge[];
-  groups: LayoutGroup[];
+  resources: LayoutResource[];
+  connections: LayoutConnection[];
+  projects: LayoutProject[];
+  clouds: LayoutCloud[];
 }

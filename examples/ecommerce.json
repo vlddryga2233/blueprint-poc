@@ -2,40 +2,40 @@
   "title": "E-Commerce Platform",
   "width": 1400,
   "height": 900,
-  "groups": [
-    { "id": "public",   "label": "Public Zone",   "type": "subnet" },
-    { "id": "private",  "label": "Private Zone",  "type": "subnet" },
-    { "id": "data",     "label": "Data Zone",     "type": "subnet" }
+  "projects": [
+    { "id": "public",  "label": "Public Zone",  "type": "subnet" },
+    { "id": "private", "label": "Private Zone", "type": "subnet" },
+    { "id": "data",    "label": "Data Zone",    "type": "subnet" }
   ],
-  "nodes": [
-    { "id": "cdn",      "label": "CDN",            "type": "gateway",      "group": "public" },
-    { "id": "waf",      "label": "WAF",            "type": "gateway",      "group": "public" },
-    { "id": "alb",      "label": "Load Balancer",  "type": "loadbalancer", "group": "public" },
+  "resources": [
+    { "id": "cdn",      "label": "CDN",             "type": "gateway",      "project": "public" },
+    { "id": "waf",      "label": "WAF",             "type": "gateway",      "project": "public" },
+    { "id": "alb",      "label": "Load Balancer",   "type": "loadbalancer", "project": "public" },
 
-    { "id": "web",      "label": "Web Frontend",   "type": "service",      "group": "private" },
-    { "id": "api",      "label": "API Gateway",    "type": "gateway",      "group": "private" },
-    { "id": "auth",     "label": "Auth Service",   "type": "service",      "group": "private" },
-    { "id": "order",    "label": "Order Service",  "type": "service",      "group": "private" },
-    { "id": "product",  "label": "Product Service","type": "service",      "group": "private" },
-    { "id": "cart",     "label": "Cart Service",   "type": "service",      "group": "private" },
-    { "id": "payment",  "label": "Payment Service","type": "service",      "group": "private" },
-    { "id": "notif",    "label": "Notification Svc","type": "service",     "group": "private" },
-    { "id": "search",   "label": "Search Service", "type": "service",      "group": "private" },
+    { "id": "web",      "label": "Web Frontend",    "type": "service",      "project": "private" },
+    { "id": "api",      "label": "API Gateway",     "type": "gateway",      "project": "private" },
+    { "id": "auth",     "label": "Auth Service",    "type": "service",      "project": "private" },
+    { "id": "order",    "label": "Order Service",   "type": "service",      "project": "private" },
+    { "id": "product",  "label": "Product Service", "type": "service",      "project": "private" },
+    { "id": "cart",     "label": "Cart Service",    "type": "service",      "project": "private" },
+    { "id": "payment",  "label": "Payment Service", "type": "service",      "project": "private" },
+    { "id": "notif",    "label": "Notification Svc","type": "service",      "project": "private" },
+    { "id": "search",   "label": "Search Service",  "type": "service",      "project": "private" },
 
-    { "id": "mq",       "label": "Message Queue",  "type": "queue",        "group": "private" },
+    { "id": "mq",       "label": "Message Queue",   "type": "queue",        "project": "private" },
 
-    { "id": "db_users", "label": "Users DB",       "type": "database",     "group": "data" },
-    { "id": "db_orders","label": "Orders DB",      "type": "database",     "group": "data" },
-    { "id": "db_prods", "label": "Products DB",    "type": "database",     "group": "data" },
-    { "id": "cache",    "label": "Redis Cache",    "type": "database",     "group": "data" },
-    { "id": "es",       "label": "Elasticsearch",  "type": "database",     "group": "data" },
-    { "id": "s3",       "label": "Object Storage", "type": "storage",      "group": "data" },
+    { "id": "db_users", "label": "Users DB",        "type": "database",     "project": "data" },
+    { "id": "db_orders","label": "Orders DB",       "type": "database",     "project": "data" },
+    { "id": "db_prods", "label": "Products DB",     "type": "database",     "project": "data" },
+    { "id": "cache",    "label": "Redis Cache",     "type": "database",     "project": "data" },
+    { "id": "es",       "label": "Elasticsearch",   "type": "database",     "project": "data" },
+    { "id": "s3",       "label": "Object Storage",  "type": "storage",      "project": "data" },
 
-    { "id": "lambda",   "label": "Email Lambda",   "type": "function" },
-    { "id": "monitor",  "label": "Monitoring",     "type": "service" },
-    { "id": "logs",     "label": "Log Aggregator", "type": "service" }
+    { "id": "lambda",   "label": "Email Lambda",    "type": "function" },
+    { "id": "monitor",  "label": "Monitoring",      "type": "service" },
+    { "id": "logs",     "label": "Log Aggregator",  "type": "service" }
   ],
-  "edges": [
+  "connections": [
     { "id": "e01", "source": "cdn",     "target": "waf",      "label": "HTTPS" },
     { "id": "e02", "source": "waf",     "target": "alb" },
     { "id": "e03", "source": "alb",     "target": "web" },

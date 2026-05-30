@@ -2,12 +2,14 @@ import ELK from 'elkjs';
 import type { ElkNode, ElkExtendedEdge, LayoutOptions } from 'elkjs';
 import type {
   DiagramInput,
-  DiagramNode,
-  DiagramGroup,
+  DiagramCloud,
+  DiagramProject,
+  DiagramResource,
   LayoutResult,
-  LayoutNode,
-  LayoutEdge,
-  LayoutGroup,
+  LayoutCloud,
+  LayoutProject,
+  LayoutResource,
+  LayoutConnection,
   Point,
 } from '../schema/index.js';
 
@@ -26,7 +28,8 @@ function rootLayoutOptions(direction: string): LayoutOptions {
     'elk.direction': direction,
     'elk.edgeRouting': 'ORTHOGONAL',
     'elk.layered.crossingMinimization.strategy': 'LAYER_SWEEP',
-    'elk.layered.nodePlacement.strategy': 'BRANDES_KOEPF',
+    'elk.layered.nodePlacement.strategy': 'SIMPLE',
+    'elk.layered.layering.strategy': 'COFFMAN_GRAHAM',
     'elk.layered.unnecessaryBendpoints': 'true',
     'elk.spacing.nodeNode': '40',
     'elk.spacing.edgeNode': '20',
@@ -65,11 +68,11 @@ function makePortId(nodeId: string, side: string): string {
   return `${nodeId}__port_${side}`;
 }
 
-function buildElkNode(node: DiagramNode): ElkNode {
+function buildElkResource(resource: DiagramResource): ElkNode {
   return {
-    id: node.id,
-    width: node.width ?? NODE_DEFAULTS.width,
-    height: node.height ?? NODE_DEFAULTS.height,
+    id: resource.id,
+    width: resource.width ?? NODE_DEFAULTS.width,
+    height: resource.height ?? NODE_DEFAULTS.height,
     layoutOptions: {
       'elk.portConstraints': 'FREE',
     },
@@ -77,11 +80,11 @@ function buildElkNode(node: DiagramNode): ElkNode {
   };
 }
 
-function buildElkGroup(group: DiagramGroup, direction: string): ElkNode {
+function buildElkProject(project: DiagramProject, direction: string): ElkNode {
   const minSizeOptions: Record<string, string> = (() => {
-    if (group.minWidth == null && group.minHeight == null) return {};
-    const w = group.minWidth ?? 0;
-    const h = group.minHeight ?? 0;
+    if (project.minWidth == null && project.minHeight == null) return {};
+    const w = project.minWidth ?? 0;
+    const h = project.minHeight ?? 0;
     // ELK nodeSize.minimum uses (primaryAxis, secondaryAxis).
     // For DOWN/UP the primary axis is vertical (height), so we must swap.
     const [first, second] =
@@ -93,8 +96,30 @@ function buildElkGroup(group: DiagramGroup, direction: string): ElkNode {
   })();
 
   return {
-    id: group.id,
-    layoutOptions: { ...compoundLayoutOptions(direction), ...minSizeOptions, ...(group.layoutOptions ?? {}) },
+    id: project.id,
+    layoutOptions: { ...compoundLayoutOptions(direction), ...minSizeOptions, ...(project.layoutOptions ?? {}) },
+    children: [],
+    edges: [],
+    ports: [],
+  };
+}
+
+function buildElkCloud(cloud: DiagramCloud, direction: string): ElkNode {
+  const minSizeOptions: Record<string, string> = (() => {
+    if (cloud.minWidth == null && cloud.minHeight == null) return {};
+    const w = cloud.minWidth ?? 0;
+    const h = cloud.minHeight ?? 0;
+    const [first, second] =
+      direction === 'DOWN' || direction === 'UP' ? [h, w] : [w, h];
+    return {
+      'org.eclipse.elk.nodeSize.constraints': 'MINIMUM_SIZE',
+      'org.eclipse.elk.nodeSize.minimum': `(${first}, ${second})`,
+    };
+  })();
+
+  return {
+    id: cloud.id,
+    layoutOptions: { ...compoundLayoutOptions(direction), ...minSizeOptions, ...(cloud.layoutOptions ?? {}) },
     children: [],
     edges: [],
     ports: [],
@@ -108,22 +133,25 @@ export async function computeLayout(input: DiagramInput): Promise<LayoutResult> 
 
   const direction = input.direction ?? 'RIGHT';
 
-  // Index groups and nodes for quick lookup
-  const groupMap = new Map<string, ElkNode>(
-    input.groups.map((g) => [g.id, buildElkGroup(g, direction)]),
+  // Index clouds, projects, and resources for quick lookup
+  const cloudMap = new Map<string, ElkNode>(
+    input.clouds.map((c) => [c.id, buildElkCloud(c, direction)]),
   );
-  const nodeMap = new Map<string, ElkNode>(
-    input.nodes.map((n) => [n.id, buildElkNode(n)]),
+  const projectMap = new Map<string, ElkNode>(
+    input.projects.map((p) => [p.id, buildElkProject(p, direction)]),
+  );
+  const resourceMap = new Map<string, ElkNode>(
+    input.resources.map((r) => [r.id, buildElkResource(r)]),
   );
 
-  // Assign nodes to their parent group (or root)
+  // Assign resources to their parent project (or root)
   const rootChildren: ElkNode[] = [];
 
-  for (const node of input.nodes) {
-    const elkNode = nodeMap.get(node.id)!;
-    if (node.group) {
-      const parent = groupMap.get(node.group);
-      if (!parent) throw new Error(`Node "${node.id}" references unknown group "${node.group}"`);
+  for (const resource of input.resources) {
+    const elkNode = resourceMap.get(resource.id)!;
+    if (resource.project) {
+      const parent = projectMap.get(resource.project);
+      if (!parent) throw new Error(`Resource "${resource.id}" references unknown project "${resource.project}"`);
       parent.children = parent.children ?? [];
       parent.children.push(elkNode);
     } else {
@@ -131,51 +159,57 @@ export async function computeLayout(input: DiagramInput): Promise<LayoutResult> 
     }
   }
 
-  // Assign groups to their parent group (or root) — handles nesting
+  // Assign projects to their parent project or cloud (or root) — handles nesting
   // Process in topological order: parents before children
-  const groupParentMap = new Map<string, string | undefined>(
-    input.groups.map((g) => [g.id, g.parent]),
-  );
+  const assignedProjects = new Set<string>();
 
-  const assignedGroups = new Set<string>();
-
-  function assignGroup(groupId: string): void {
-    if (assignedGroups.has(groupId)) return;
-    const parentId = groupParentMap.get(groupId);
-    if (parentId) {
-      assignGroup(parentId); // ensure parent is assigned first
-      const parent = groupMap.get(parentId);
-      if (!parent) throw new Error(`Group "${groupId}" references unknown parent "${parentId}"`);
+  function assignProject(projectId: string): void {
+    if (assignedProjects.has(projectId)) return;
+    const project = input.projects.find((p) => p.id === projectId)!;
+    if (project.parent) {
+      assignProject(project.parent);
+      const parent = projectMap.get(project.parent);
+      if (!parent) throw new Error(`Project "${projectId}" references unknown parent project "${project.parent}"`);
       parent.children = parent.children ?? [];
-      parent.children.push(groupMap.get(groupId)!);
+      parent.children.push(projectMap.get(projectId)!);
+    } else if (project.cloud) {
+      const cloud = cloudMap.get(project.cloud);
+      if (!cloud) throw new Error(`Project "${projectId}" references unknown cloud "${project.cloud}"`);
+      cloud.children = cloud.children ?? [];
+      cloud.children.push(projectMap.get(projectId)!);
     } else {
-      rootChildren.push(groupMap.get(groupId)!);
+      rootChildren.push(projectMap.get(projectId)!);
     }
-    assignedGroups.add(groupId);
+    assignedProjects.add(projectId);
   }
 
-  for (const group of input.groups) {
-    assignGroup(group.id);
+  for (const project of input.projects) {
+    assignProject(project.id);
+  }
+
+  // Clouds are always root-level
+  for (const cloud of input.clouds) {
+    rootChildren.push(cloudMap.get(cloud.id)!);
   }
 
   // Build ELK edges with optional port hints
-  const elkEdges: ElkExtendedEdge[] = input.edges.map((edge) => {
+  const elkEdges: ElkExtendedEdge[] = input.connections.map((conn) => {
     const elkEdge: ElkExtendedEdge = {
-      id: edge.id,
-      sources: [edge.source],
-      targets: [edge.target],
+      id: conn.id,
+      sources: [conn.source],
+      targets: [conn.target],
     };
 
-    if (edge.sourcePort) {
-      const portId = makePortId(edge.source, edge.sourcePort);
-      const sourceNode = nodeMap.get(edge.source);
+    if (conn.sourcePort) {
+      const portId = makePortId(conn.source, conn.sourcePort);
+      const sourceNode = resourceMap.get(conn.source);
       if (sourceNode) {
         sourceNode.ports = sourceNode.ports ?? [];
         if (!sourceNode.ports.find((p) => p.id === portId)) {
           sourceNode.ports.push({
             id: portId,
             layoutOptions: {
-              'elk.port.side': PORT_SIDE_MAP[edge.sourcePort],
+              'elk.port.side': PORT_SIDE_MAP[conn.sourcePort],
             },
           });
         }
@@ -183,16 +217,16 @@ export async function computeLayout(input: DiagramInput): Promise<LayoutResult> 
       elkEdge.sources = [portId];
     }
 
-    if (edge.targetPort) {
-      const portId = makePortId(edge.target, edge.targetPort);
-      const targetNode = nodeMap.get(edge.target);
+    if (conn.targetPort) {
+      const portId = makePortId(conn.target, conn.targetPort);
+      const targetNode = resourceMap.get(conn.target);
       if (targetNode) {
         targetNode.ports = targetNode.ports ?? [];
         if (!targetNode.ports.find((p) => p.id === portId)) {
           targetNode.ports.push({
             id: portId,
             layoutOptions: {
-              'elk.port.side': PORT_SIDE_MAP[edge.targetPort],
+              'elk.port.side': PORT_SIDE_MAP[conn.targetPort],
             },
           });
         }
@@ -214,38 +248,51 @@ export async function computeLayout(input: DiagramInput): Promise<LayoutResult> 
 
   // ─── Map ELK result back to domain model ─────────────────────────────────
 
-  const layoutNodes: LayoutNode[] = [];
-  const layoutGroups: LayoutGroup[] = [];
+  const layoutResources: LayoutResource[] = [];
+  const layoutProjects: LayoutProject[] = [];
+  const layoutClouds: LayoutCloud[] = [];
 
   function collectNodes(elkNode: ElkNode, offsetX = 0, offsetY = 0): void {
     const absX = (elkNode.x ?? 0) + offsetX;
     const absY = (elkNode.y ?? 0) + offsetY;
 
-    const domainNode = input.nodes.find((n) => n.id === elkNode.id);
-    const domainGroup = input.groups.find((g) => g.id === elkNode.id);
+    const domainResource = input.resources.find((r) => r.id === elkNode.id);
+    const domainProject  = input.projects.find((p) => p.id === elkNode.id);
+    const domainCloud    = input.clouds.find((c) => c.id === elkNode.id);
 
-    if (domainNode) {
-      layoutNodes.push({
+    if (domainResource) {
+      layoutResources.push({
         id: elkNode.id,
-        label: domainNode.label,
-        type: domainNode.type ?? 'generic',
+        label: domainResource.label,
+        type: domainResource.type ?? 'generic',
         x: absX,
         y: absY,
         width: elkNode.width ?? NODE_DEFAULTS.width,
         height: elkNode.height ?? NODE_DEFAULTS.height,
-        meta: domainNode.meta,
+        meta: domainResource.meta,
       });
-    } else if (domainGroup) {
-      layoutGroups.push({
+    } else if (domainProject) {
+      layoutProjects.push({
         id: elkNode.id,
-        label: domainGroup.label,
-        type: domainGroup.type ?? 'generic',
+        label: domainProject.label,
+        type: domainProject.type ?? 'generic',
         x: absX,
         y: absY,
         width: elkNode.width ?? 200,
         height: elkNode.height ?? 200,
-        parent: domainGroup.parent,
-        meta: domainGroup.meta,
+        parent: domainProject.parent ?? domainProject.cloud,
+        meta: domainProject.meta,
+      });
+    } else if (domainCloud) {
+      layoutClouds.push({
+        id: elkNode.id,
+        label: domainCloud.label,
+        provider: domainCloud.provider ?? 'generic',
+        x: absX,
+        y: absY,
+        width: elkNode.width ?? 200,
+        height: elkNode.height ?? 200,
+        meta: domainCloud.meta,
       });
     }
 
@@ -256,17 +303,21 @@ export async function computeLayout(input: DiagramInput): Promise<LayoutResult> 
 
   collectNodes(result);
 
-  // Build a lookup: node/group id → absolute {x, y} and {width, height} for offset + fallback
+  // Build a lookup: resource/project/cloud id → absolute {x, y} and {width, height}
   const absolutePos = new Map<string, { x: number; y: number }>();
   const nodeSize = new Map<string, { w: number; h: number }>();
   absolutePos.set('root', { x: 0, y: 0 });
-  for (const n of layoutNodes) {
-    absolutePos.set(n.id, { x: n.x, y: n.y });
-    nodeSize.set(n.id, { w: n.width, h: n.height });
+  for (const r of layoutResources) {
+    absolutePos.set(r.id, { x: r.x, y: r.y });
+    nodeSize.set(r.id, { w: r.width, h: r.height });
   }
-  for (const g of layoutGroups) {
-    absolutePos.set(g.id, { x: g.x, y: g.y });
-    nodeSize.set(g.id, { w: g.width, h: g.height });
+  for (const p of layoutProjects) {
+    absolutePos.set(p.id, { x: p.x, y: p.y });
+    nodeSize.set(p.id, { w: p.width, h: p.height });
+  }
+  for (const c of layoutClouds) {
+    absolutePos.set(c.id, { x: c.x, y: c.y });
+    nodeSize.set(c.id, { w: c.width, h: c.height });
   }
 
   // With hierarchyHandling=INCLUDE_CHILDREN, ELK places ALL edges on the root
@@ -274,12 +325,12 @@ export async function computeLayout(input: DiagramInput): Promise<LayoutResult> 
   // Edge section coordinates are relative to that container's position.
   // Non-layered algorithms (force, stress, mrtree, rectpacking) don't produce
   // sections — fall back to a straight line between node centers.
-  const layoutEdges: LayoutEdge[] = [];
+  const layoutConnections: LayoutConnection[] = [];
 
   function collectEdges(elkNode: ElkNode): void {
     for (const elkEdge of elkNode.edges ?? []) {
-      const domainEdge = input.edges.find((e) => e.id === elkEdge.id);
-      if (!domainEdge) continue;
+      const domainConn = input.connections.find((c) => c.id === elkEdge.id);
+      if (!domainConn) continue;
 
       // Resolve the coordinate offset from the container that owns this edge
       const containerId: string = (elkEdge as any).container ?? 'root';
@@ -303,11 +354,11 @@ export async function computeLayout(input: DiagramInput): Promise<LayoutResult> 
           }
         }
       } else {
-        // Fallback: straight line between the centers of source and target nodes
-        const srcPos  = absolutePos.get(domainEdge.source);
-        const tgtPos  = absolutePos.get(domainEdge.target);
-        const srcSize = nodeSize.get(domainEdge.source);
-        const tgtSize = nodeSize.get(domainEdge.target);
+        // Fallback: straight line between the centers of source and target resources
+        const srcPos  = absolutePos.get(domainConn.source);
+        const tgtPos  = absolutePos.get(domainConn.target);
+        const srcSize = nodeSize.get(domainConn.source);
+        const tgtSize = nodeSize.get(domainConn.target);
         if (srcPos && tgtPos && srcSize && tgtSize) {
           points.push({
             x: srcPos.x + srcSize.w / 2,
@@ -320,13 +371,13 @@ export async function computeLayout(input: DiagramInput): Promise<LayoutResult> 
         }
       }
 
-      layoutEdges.push({
+      layoutConnections.push({
         id: elkEdge.id,
-        source: domainEdge.source,
-        target: domainEdge.target,
-        label: domainEdge.label,
+        source: domainConn.source,
+        target: domainConn.target,
+        label: domainConn.label,
         points,
-        meta: domainEdge.meta,
+        meta: domainConn.meta,
       });
     }
 
@@ -341,8 +392,9 @@ export async function computeLayout(input: DiagramInput): Promise<LayoutResult> 
   return {
     width: result.width ?? input.width,
     height: result.height ?? input.height,
-    nodes: layoutNodes,
-    edges: layoutEdges,
-    groups: layoutGroups,
+    resources: layoutResources,
+    connections: layoutConnections,
+    projects: layoutProjects,
+    clouds: layoutClouds,
   };
 }

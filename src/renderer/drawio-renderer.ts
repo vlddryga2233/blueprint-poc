@@ -1,8 +1,17 @@
-import type { LayoutResult, LayoutNode, LayoutEdge, LayoutGroup, NodeType, GroupType } from '../schema/index.js';
+import type {
+  LayoutResult,
+  LayoutResource,
+  LayoutConnection,
+  LayoutProject,
+  LayoutCloud,
+  ResourceType,
+  ProjectType,
+  CloudProvider,
+} from '../schema/index.js';
 
 // ─── Style maps ───────────────────────────────────────────────────────────────
 
-const NODE_SHAPE: Record<NodeType, string> = {
+const RESOURCE_SHAPE: Record<ResourceType, string> = {
   service:      'rounded=1;arcSize=10;',
   database:     'shape=cylinder3;direction=south;',
   queue:        'shape=mxgraph.flowchart.queue;',
@@ -13,7 +22,7 @@ const NODE_SHAPE: Record<NodeType, string> = {
   generic:      'rounded=1;arcSize=10;',
 };
 
-const NODE_COLORS: Record<NodeType, { fill: string; stroke: string }> = {
+const RESOURCE_COLORS: Record<ResourceType, { fill: string; stroke: string }> = {
   service:      { fill: '#DBEAFE', stroke: '#3B82F6' },
   database:     { fill: '#D1FAE5', stroke: '#10B981' },
   queue:        { fill: '#FEF3C7', stroke: '#F59E0B' },
@@ -24,7 +33,7 @@ const NODE_COLORS: Record<NodeType, { fill: string; stroke: string }> = {
   generic:      { fill: '#F3F4F6', stroke: '#6B7280' },
 };
 
-const GROUP_COLORS: Record<GroupType, { fill: string; stroke: string; dashed: boolean }> = {
+const PROJECT_COLORS: Record<ProjectType, { fill: string; stroke: string; dashed: boolean }> = {
   vpc:       { fill: '#FEF9C3', stroke: '#CA8A04', dashed: true  },
   subnet:    { fill: '#F0FDF4', stroke: '#16A34A', dashed: true  },
   namespace: { fill: '#EFF6FF', stroke: '#2563EB', dashed: false },
@@ -33,45 +42,77 @@ const GROUP_COLORS: Record<GroupType, { fill: string; stroke: string; dashed: bo
   generic:   { fill: '#F9FAFB', stroke: '#9CA3AF', dashed: true  },
 };
 
+const CLOUD_COLORS: Record<CloudProvider, { fill: string; stroke: string }> = {
+  gcp:           { fill: '#FEF9C3', stroke: '#CA8A04' },
+  aws:           { fill: '#FFF7ED', stroke: '#F97316' },
+  azure:         { fill: '#EFF6FF', stroke: '#2563EB' },
+  'on-premise':  { fill: '#F0FDF4', stroke: '#16A34A' },
+  generic:       { fill: '#F9FAFB', stroke: '#9CA3AF' },
+};
+
 // ─── Style string builders ────────────────────────────────────────────────────
 
-function buildNodeStyle(node: LayoutNode): string {
-  const meta = (node.meta ?? {}) as Record<string, unknown>;
+function buildResourceStyle(resource: LayoutResource): string {
+  const meta = (resource.meta ?? {}) as Record<string, unknown>;
 
-  // Allow full style override via meta.drawioShape (e.g. GCP stencil strings)
   if (typeof meta.drawioShape === 'string') {
-    const fill   = typeof meta.fill   === 'string' ? meta.fill   : NODE_COLORS[node.type]?.fill   ?? '#F3F4F6';
-    const stroke = typeof meta.stroke === 'string' ? meta.stroke : NODE_COLORS[node.type]?.stroke ?? '#6B7280';
+    const fill   = typeof meta.fill   === 'string' ? meta.fill   : RESOURCE_COLORS[resource.type]?.fill   ?? '#F3F4F6';
+    const stroke = typeof meta.stroke === 'string' ? meta.stroke : RESOURCE_COLORS[resource.type]?.stroke ?? '#6B7280';
     return `${meta.drawioShape}fillColor=${fill};strokeColor=${stroke};fontColor=#1F2937;fontSize=12;fontFamily=Helvetica;whiteSpace=wrap;`;
   }
 
-  const shape  = NODE_SHAPE[node.type]  ?? NODE_SHAPE.generic;
-  const colors = NODE_COLORS[node.type] ?? NODE_COLORS.generic;
+  const shape  = RESOURCE_SHAPE[resource.type]  ?? RESOURCE_SHAPE.generic;
+  const colors = RESOURCE_COLORS[resource.type] ?? RESOURCE_COLORS.generic;
   const fill   = typeof meta.fill   === 'string' ? meta.fill   : colors.fill;
   const stroke = typeof meta.stroke === 'string' ? meta.stroke : colors.stroke;
 
   return `${shape}fillColor=${fill};strokeColor=${stroke};fontColor=#1F2937;fontSize=12;fontFamily=Helvetica;whiteSpace=wrap;`;
 }
 
-function buildGroupStyle(group: LayoutGroup): string {
-  const colors  = GROUP_COLORS[group.type] ?? GROUP_COLORS.generic;
-  const meta    = (group.meta ?? {}) as Record<string, unknown>;
-  const fill    = typeof meta.fill   === 'string' ? meta.fill   : colors.fill;
-  const stroke  = typeof meta.stroke === 'string' ? meta.stroke : colors.stroke;
-  const dashed  = colors.dashed ? 'dashed=1;dashPattern=8 3;' : 'dashed=0;';
+function buildProjectStyle(project: LayoutProject): string {
+  const meta   = (project.meta ?? {}) as Record<string, unknown>;
+  const fill   = typeof meta.fill   === 'string' ? meta.fill   : 'default';
+  const stroke = typeof meta.stroke === 'string' ? meta.stroke : 'default';
 
   return [
-    'rounded=1;arcSize=3;',
+    'rounded=0;arcSize=3;',
     `fillColor=${fill};strokeColor=${stroke};`,
-    dashed,
-    'verticalAlign=top;align=left;spacingLeft=8;',
-    'fontSize=11;fontStyle=1;fontFamily=Helvetica;',
+    'verticalAlign=top;align=right;spacingLeft=8;',
+    'fontSize=16;fontStyle=0;fontFamily=Helvetica;',
+    'swimlaneLine=0;container=1;collapsible=0;',
+    'fontColor=#330000;',
+  ].join('');
+}
+
+const CLOUD_STYLES: Partial<Record<CloudProvider, string>> = {
+  gcp: [
+    'rounded=0;arcSize=3;fillColor=none;strokeColor=#4285F4;',
+    'verticalAlign=top;align=right;spacingLeft=8;',
+    'fontSize=18;fontStyle=1;fontFamily=Helvetica;',
+    'swimlaneLine=0;container=1;collapsible=0;',
+    'strokeWidth=2;fontColor=#4285F4;',
+  ].join(''),
+};
+
+function buildCloudStyle(cloud: LayoutCloud): string {
+  if (CLOUD_STYLES[cloud.provider]) return CLOUD_STYLES[cloud.provider]!;
+
+  const colors = CLOUD_COLORS[cloud.provider] ?? CLOUD_COLORS.generic;
+  const meta   = (cloud.meta ?? {}) as Record<string, unknown>;
+  const fill   = typeof meta.fill   === 'string' ? meta.fill   : colors.fill;
+  const stroke = typeof meta.stroke === 'string' ? meta.stroke : colors.stroke;
+
+  return [
+    'rounded=0;arcSize=3;',
+    `fillColor=${fill};strokeColor=${stroke};`,
+    'verticalAlign=top;align=right;spacingLeft=8;',
+    'fontSize=18;fontStyle=1;fontFamily=Helvetica;',
     'swimlaneLine=0;container=1;collapsible=0;',
   ].join('');
 }
 
 const EDGE_STYLE =
-  'edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;';
+  'edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;strokeColor=#6B7280;strokeWidth=3;startArrow=oval;startFill=1;endArrow=block;endFill=1;';
 
 // ─── XML helpers ──────────────────────────────────────────────────────────────
 
@@ -89,45 +130,56 @@ function attr(name: string, value: string | number): string {
 
 // ─── Cell renderers ───────────────────────────────────────────────────────────
 
-function renderGroupCell(group: LayoutGroup, relX: number, relY: number): string {
-  const parent = group.parent ?? '1';
-  const style  = buildGroupStyle(group);
+function renderCloudCell(cloud: LayoutCloud, relX: number, relY: number): string {
+  const style = buildCloudStyle(cloud);
   return (
-    `  <mxCell${attr('id', group.id)}${attr('value', group.label)}` +
+    `  <mxCell${attr('id', cloud.id)}${attr('value', cloud.label)}` +
+    ` style="${esc(style)}" vertex="1" parent="1">\n` +
+    `    <mxGeometry${attr('x', relX)}${attr('y', relY)}` +
+    `${attr('width', cloud.width)}${attr('height', cloud.height)} as="geometry" />\n` +
+    `  </mxCell>`
+  );
+}
+
+function renderProjectCell(project: LayoutProject, relX: number, relY: number): string {
+  const parent = project.parent ?? '1';
+  const style  = buildProjectStyle(project);
+  return (
+    `  <mxCell${attr('id', project.id)}${attr('value', project.label)}` +
     ` style="${esc(style)}" vertex="1"${attr('parent', parent)}>\n` +
     `    <mxGeometry${attr('x', relX)}${attr('y', relY)}` +
-    `${attr('width', group.width)}${attr('height', group.height)} as="geometry" />\n` +
+    `${attr('width', project.width)}${attr('height', project.height)} as="geometry" />\n` +
     `  </mxCell>`
   );
 }
 
-function renderNodeCell(node: LayoutNode, relX: number, relY: number, parentId: string): string {
-  const style = buildNodeStyle(node);
+function renderResourceCell(resource: LayoutResource, relX: number, relY: number, parentId: string): string {
+  const style = buildResourceStyle(resource);
   return (
-    `  <mxCell${attr('id', node.id)}${attr('value', node.label)}` +
+    `  <mxCell${attr('id', resource.id)}${attr('value', resource.label)}` +
     ` style="${esc(style)}" vertex="1"${attr('parent', parentId)}>\n` +
     `    <mxGeometry${attr('x', relX)}${attr('y', relY)}` +
-    `${attr('width', node.width)}${attr('height', node.height)} as="geometry" />\n` +
+    `${attr('width', resource.width)}${attr('height', resource.height)} as="geometry" />\n` +
     `  </mxCell>`
   );
 }
 
-function renderEdgeCell(
-  edge: LayoutEdge,
-  nodeParentMap: Map<string, string>,
+function renderConnectionCell(
+  conn: LayoutConnection,
+  resourceParentMap: Map<string, string>,
   absPos: Map<string, { x: number; y: number }>,
 ): string {
-  const meta    = (edge.meta ?? {}) as Record<string, unknown>;
+  const meta    = (conn.meta ?? {}) as Record<string, unknown>;
   const color   = typeof meta.color === 'string' ? meta.color : '#6B7280';
-  const width   = typeof meta.width === 'number' ? meta.width : 1.5;
+  const width   = typeof meta.width === 'number' ? meta.width : 3;
   const dash    = typeof meta.dash  === 'string' ? `dashed=1;dashPattern=${meta.dash};` : '';
   const style   = `${EDGE_STYLE}strokeColor=${color};strokeWidth=${width};${dash}`;
 
-  const srcParent = nodeParentMap.get(edge.source) ?? '1';
-  const tgtParent = nodeParentMap.get(edge.target) ?? '1';
+  const srcParent = resourceParentMap.get(conn.source) ?? '1';
+  const tgtParent = resourceParentMap.get(conn.target) ?? '1';
 
   // When source and target are in the same container, the edge must be a child
-  // of that container. An edge with parent="1" referencing nodes inside a
+  // of that container. An edge with parent="1" referencing resources inside a
   // container will appear with a disconnected (floating) endpoint in draw.io.
   let edgeParent = '1';
   let wpOffsetX  = 0;
@@ -139,7 +191,7 @@ function renderEdgeCell(
     if (grpAbs) { wpOffsetX = grpAbs.x; wpOffsetY = grpAbs.y; }
   }
 
-  const waypoints = edge.points.slice(1, -1);
+  const waypoints = conn.points.slice(1, -1);
   const pointsXml = waypoints.length > 0
     ? `\n      <Array as="points">\n` +
       waypoints.map((p) =>
@@ -148,11 +200,11 @@ function renderEdgeCell(
       `\n      </Array>`
     : '';
 
-  const label = edge.label ?? '';
+  const label = conn.label ?? '';
   return (
-    `  <mxCell${attr('id', edge.id)}${attr('value', label)}` +
+    `  <mxCell${attr('id', conn.id)}${attr('value', label)}` +
     ` style="${esc(style)}" edge="1"` +
-    `${attr('source', edge.source)}${attr('target', edge.target)}${attr('parent', edgeParent)}>\n` +
+    `${attr('source', conn.source)}${attr('target', conn.target)}${attr('parent', edgeParent)}>\n` +
     `    <mxGeometry relative="1" as="geometry">${pointsXml}\n    </mxGeometry>\n` +
     `  </mxCell>`
   );
@@ -161,11 +213,18 @@ function renderEdgeCell(
 // ─── Public API ───────────────────────────────────────────────────────────────
 
 export function renderDrawio(layout: LayoutResult, title = 'Diagram'): string {
-  // Build absolute position map for all groups (for relativization)
+  // Build absolute position map for all containers (clouds + projects)
   const absPos = new Map<string, { x: number; y: number }>();
-  for (const g of layout.groups) absPos.set(g.id, { x: g.x, y: g.y });
+  for (const c of layout.clouds)   absPos.set(c.id, { x: c.x, y: c.y });
+  for (const p of layout.projects) absPos.set(p.id, { x: p.x, y: p.y });
 
-  // Relativize coords: subtract direct parent's absolute position
+  // All containers in one list for containment checks
+  type Container = { id: string; x: number; y: number; width: number; height: number };
+  const allContainers: Container[] = [
+    ...layout.clouds.map((c) => ({ id: c.id, x: c.x, y: c.y, width: c.width, height: c.height })),
+    ...layout.projects.map((p) => ({ id: p.id, x: p.x, y: p.y, width: p.width, height: p.height })),
+  ];
+
   function relative(absX: number, absY: number, parentId: string | undefined): { x: number; y: number } {
     if (!parentId) return { x: absX, y: absY };
     const p = absPos.get(parentId);
@@ -173,30 +232,33 @@ export function renderDrawio(layout: LayoutResult, title = 'Diagram'): string {
     return { x: absX - p.x, y: absY - p.y };
   }
 
-  // Sort groups depth-first so parents are declared before children
-  const groupDepth = new Map<string, number>();
-  function getDepth(g: LayoutGroup): number {
-    if (groupDepth.has(g.id)) return groupDepth.get(g.id)!;
-    const d = g.parent ? 1 + getDepth(layout.groups.find((p) => p.id === g.parent)!) : 0;
-    groupDepth.set(g.id, d);
+  // Sort containers depth-first so parents are declared before children
+  // Clouds are always depth 0; projects depth = 1 + parent depth
+  const containerDepth = new Map<string, number>();
+  function getProjectDepth(p: LayoutProject): number {
+    if (containerDepth.has(p.id)) return containerDepth.get(p.id)!;
+    const parentIsProject = layout.projects.find((pp) => pp.id === p.parent);
+    const d = parentIsProject ? 1 + getProjectDepth(parentIsProject) : 1;
+    containerDepth.set(p.id, d);
     return d;
   }
-  const sortedGroups = [...layout.groups].sort((a, b) => getDepth(a) - getDepth(b));
+  for (const c of layout.clouds)   containerDepth.set(c.id, 0);
+  for (const p of layout.projects) getProjectDepth(p);
 
-  // Build a node→parentGroupId map
-  // (we re-derive from absolute positions: node belongs to the group whose bounds contain it most tightly)
-  // Simpler: use the LayoutGroup absPos to find which group each node is directly inside.
-  // The ELK adapter already stores parent on groups; for nodes we need to find the smallest containing group.
-  // Approach: for each node, find the group with smallest area that contains the node's center.
-  function findNodeParent(node: LayoutNode): string {
-    const cx = node.x + node.width / 2;
-    const cy = node.y + node.height / 2;
-    let best: LayoutGroup | null = null;
+  const sortedProjects = [...layout.projects].sort(
+    (a, b) => (containerDepth.get(a.id) ?? 1) - (containerDepth.get(b.id) ?? 1),
+  );
+
+  // Find the smallest container that contains a resource's center
+  function findResourceParent(resource: LayoutResource): string {
+    const cx = resource.x + resource.width / 2;
+    const cy = resource.y + resource.height / 2;
+    let best: Container | null = null;
     let bestArea = Infinity;
-    for (const g of layout.groups) {
-      if (cx >= g.x && cx <= g.x + g.width && cy >= g.y && cy <= g.y + g.height) {
-        const area = g.width * g.height;
-        if (area < bestArea) { best = g; bestArea = area; }
+    for (const c of allContainers) {
+      if (cx >= c.x && cx <= c.x + c.width && cy >= c.y && cy <= c.y + c.height) {
+        const area = c.width * c.height;
+        if (area < bestArea) { best = c; bestArea = area; }
       }
     }
     return best?.id ?? '1';
@@ -204,30 +266,35 @@ export function renderDrawio(layout: LayoutResult, title = 'Diagram'): string {
 
   const cells: string[] = [];
 
-  // Build node→direct-parent-group map (needed for edge parent resolution)
-  const nodeParentMap = new Map<string, string>();
-  for (const n of layout.nodes) {
-    nodeParentMap.set(n.id, findNodeParent(n));
+  // Build resource→direct-parent-container map (needed for connection parent resolution)
+  const resourceParentMap = new Map<string, string>();
+  for (const r of layout.resources) {
+    resourceParentMap.set(r.id, findResourceParent(r));
   }
 
-  // Groups
-  for (const g of sortedGroups) {
-    const rel = relative(g.x, g.y, g.parent);
-    cells.push(renderGroupCell(g, Math.round(rel.x), Math.round(rel.y)));
+  // Clouds (always at root level)
+  for (const c of layout.clouds) {
+    cells.push(renderCloudCell(c, Math.round(c.x), Math.round(c.y)));
   }
 
-  // Nodes
-  for (const n of layout.nodes) {
-    const parentId = findNodeParent(n);
+  // Projects (depth-sorted so parents come first)
+  for (const p of sortedProjects) {
+    const rel = relative(p.x, p.y, p.parent);
+    cells.push(renderProjectCell(p, Math.round(rel.x), Math.round(rel.y)));
+  }
+
+  // Resources
+  for (const r of layout.resources) {
+    const parentId  = findResourceParent(r);
     const parentAbs = parentId !== '1' ? absPos.get(parentId) : undefined;
-    const relX = Math.round(n.x - (parentAbs?.x ?? 0));
-    const relY = Math.round(n.y - (parentAbs?.y ?? 0));
-    cells.push(renderNodeCell(n, relX, relY, parentId));
+    const relX = Math.round(r.x - (parentAbs?.x ?? 0));
+    const relY = Math.round(r.y - (parentAbs?.y ?? 0));
+    cells.push(renderResourceCell(r, relX, relY, parentId));
   }
 
-  // Edges
-  for (const e of layout.edges) {
-    cells.push(renderEdgeCell(e, nodeParentMap, absPos));
+  // Connections
+  for (const conn of layout.connections) {
+    cells.push(renderConnectionCell(conn, resourceParentMap, absPos));
   }
 
   return [
