@@ -168,12 +168,35 @@ function renderConnectionCell(
   conn: LayoutConnection,
   resourceParentMap: Map<string, string>,
   absPos: Map<string, { x: number; y: number }>,
+  resourceGeom: Map<string, { x: number; y: number; width: number; height: number }>,
 ): string {
   const meta    = (conn.meta ?? {}) as Record<string, unknown>;
   const color   = typeof meta.color === 'string' ? meta.color : '#6B7280';
   const width   = typeof meta.width === 'number' ? meta.width : 3;
   const dash    = typeof meta.dash  === 'string' ? `dashed=1;dashPattern=${meta.dash};` : '';
-  const style   = `${EDGE_STYLE}strokeColor=${color};strokeWidth=${width};${dash}`;
+
+  // Compute exit/entry pin points from ELK's computed boundary points
+  let exitStyle  = '';
+  let entryStyle = '';
+  if (conn.points.length >= 2) {
+    const src = resourceGeom.get(conn.source);
+    const tgt = resourceGeom.get(conn.target);
+    const p0  = conn.points[0];
+    const pN  = conn.points[conn.points.length - 1];
+
+    if (src && src.width > 0 && src.height > 0) {
+      const ex = Math.round(((p0.x - src.x) / src.width)  * 100) / 100;
+      const ey = Math.round(((p0.y - src.y) / src.height) * 100) / 100;
+      exitStyle = `exitX=${ex};exitY=${ey};exitDx=0;exitDy=0;`;
+    }
+    if (tgt && tgt.width > 0 && tgt.height > 0) {
+      const nx = Math.round(((pN.x - tgt.x) / tgt.width)  * 100) / 100;
+      const ny = Math.round(((pN.y - tgt.y) / tgt.height) * 100) / 100;
+      entryStyle = `entryX=${nx};entryY=${ny};entryDx=0;entryDy=0;`;
+    }
+  }
+
+  const style = `${EDGE_STYLE}strokeColor=${color};strokeWidth=${width};${dash}${exitStyle}${entryStyle}`;
 
   const srcParent = resourceParentMap.get(conn.source) ?? '1';
   const tgtParent = resourceParentMap.get(conn.target) ?? '1';
@@ -292,9 +315,15 @@ export function renderDrawio(layout: LayoutResult, title = 'Diagram'): string {
     cells.push(renderResourceCell(r, relX, relY, parentId));
   }
 
+  // Build resource→absolute-geometry map (for exit/entry point computation)
+  const resourceGeom = new Map<string, { x: number; y: number; width: number; height: number }>();
+  for (const r of layout.resources) {
+    resourceGeom.set(r.id, { x: r.x, y: r.y, width: r.width, height: r.height });
+  }
+
   // Connections
   for (const conn of layout.connections) {
-    cells.push(renderConnectionCell(conn, resourceParentMap, absPos));
+    cells.push(renderConnectionCell(conn, resourceParentMap, absPos, resourceGeom));
   }
 
   return [
