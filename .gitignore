@@ -4,3 +4,4 @@ node_modules/
 genai-platform.json
 combinations/
 .DS_Store
+docs/

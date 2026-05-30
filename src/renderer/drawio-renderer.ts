@@ -169,15 +169,34 @@ function renderConnectionCell(
   resourceParentMap: Map<string, string>,
   absPos: Map<string, { x: number; y: number }>,
   resourceGeom: Map<string, { x: number; y: number; width: number; height: number }>,
+  containerBounds: Map<string, { x: number; y: number; width: number; height: number }>,
 ): string {
-  const meta    = (conn.meta ?? {}) as Record<string, unknown>;
-  const color   = typeof meta.color === 'string' ? meta.color : '#6B7280';
-  const width   = typeof meta.width === 'number' ? meta.width : 3;
-  const dash    = typeof meta.dash  === 'string' ? `dashed=1;dashPattern=${meta.dash};` : '';
+  const meta  = (conn.meta ?? {}) as Record<string, unknown>;
+  const color = typeof meta.color === 'string' ? meta.color : '#6B7280';
+  const width = typeof meta.width === 'number' ? meta.width : 3;
+  const dash  = typeof meta.dash  === 'string' ? `dashed=1;dashPattern=${meta.dash};` : '';
 
-  // Compute exit/entry pin points from ELK's computed boundary points
+  const srcParent = resourceParentMap.get(conn.source) ?? '1';
+  const tgtParent = resourceParentMap.get(conn.target) ?? '1';
+
+  // When source and target are in the same container, the edge must be a child
+  // of that container. An edge with parent="1" referencing resources inside a
+  // container will appear with a disconnected (floating) endpoint in draw.io.
+  let edgeParent = '1';
+  let wpOffsetX  = 0;
+  let wpOffsetY  = 0;
+  if (srcParent === tgtParent && srcParent !== '1') {
+    edgeParent = srcParent;
+    const g = absPos.get(srcParent);
+    if (g) { wpOffsetX = g.x; wpOffsetY = g.y; }
+  }
+
+  // Pin exit and entry to ELK's computed boundary points so multiple edges
+  // from the same source/target get distinct connection points.
   let exitStyle  = '';
   let entryStyle = '';
+  let nx = 0.5, ny = 0.5;
+
   if (conn.points.length >= 2) {
     const src = resourceGeom.get(conn.source);
     const tgt = resourceGeom.get(conn.target);
@@ -189,35 +208,37 @@ function renderConnectionCell(
       const ey = Math.round(((p0.y - src.y) / src.height) * 100) / 100;
       exitStyle = `exitX=${ex};exitY=${ey};exitDx=0;exitDy=0;`;
     }
+
     if (tgt && tgt.width > 0 && tgt.height > 0) {
-      const nx = Math.round(((pN.x - tgt.x) / tgt.width)  * 100) / 100;
-      const ny = Math.round(((pN.y - tgt.y) / tgt.height) * 100) / 100;
+      nx = Math.round(((pN.x - tgt.x) / tgt.width)  * 100) / 100;
+      ny = Math.round(((pN.y - tgt.y) / tgt.height) * 100) / 100;
       entryStyle = `entryX=${nx};entryY=${ny};entryDx=0;entryDy=0;`;
     }
   }
 
   const style = `${EDGE_STYLE}strokeColor=${color};strokeWidth=${width};${dash}${exitStyle}${entryStyle}`;
 
-  const srcParent = resourceParentMap.get(conn.source) ?? '1';
-  const tgtParent = resourceParentMap.get(conn.target) ?? '1';
+  // Build waypoints from ELK intermediate points.
+  // For cross-container edges: if the last intermediate waypoint is outside the
+  // target container, inject an extra waypoint just inside the container boundary
+  // so the final segment never visually pierces the container wall.
+  const INSET = 12;
+  const intermediates = conn.points.slice(1, -1);
 
-  // When source and target are in the same container, the edge must be a child
-  // of that container. An edge with parent="1" referencing resources inside a
-  // container will appear with a disconnected (floating) endpoint in draw.io.
-  let edgeParent = '1';
-  let wpOffsetX  = 0;
-  let wpOffsetY  = 0;
-
-  if (srcParent === tgtParent && srcParent !== '1') {
-    edgeParent = srcParent;
-    const grpAbs = absPos.get(srcParent);
-    if (grpAbs) { wpOffsetX = grpAbs.x; wpOffsetY = grpAbs.y; }
+  if (edgeParent === '1' && tgtParent !== '1') {
+    const cb = containerBounds.get(tgtParent);
+    const lastPt = intermediates[intermediates.length - 1] ?? conn.points[0];
+    if (cb) {
+      if      (ny <= 0.05 && lastPt.y < cb.y)                   intermediates.push({ x: lastPt.x, y: cb.y + INSET });
+      else if (ny >= 0.95 && lastPt.y > cb.y + cb.height)       intermediates.push({ x: lastPt.x, y: cb.y + cb.height - INSET });
+      else if (nx <= 0.05 && lastPt.x < cb.x)                   intermediates.push({ x: cb.x + INSET, y: lastPt.y });
+      else if (nx >= 0.95 && lastPt.x > cb.x + cb.width)        intermediates.push({ x: cb.x + cb.width - INSET, y: lastPt.y });
+    }
   }
 
-  const waypoints = conn.points.slice(1, -1);
-  const pointsXml = waypoints.length > 0
+  const pointsXml = intermediates.length > 0
     ? `\n      <Array as="points">\n` +
-      waypoints.map((p) =>
+      intermediates.map((p) =>
         `        <mxPoint${attr('x', Math.round(p.x - wpOffsetX))}${attr('y', Math.round(p.y - wpOffsetY))} />`
       ).join('\n') +
       `\n      </Array>`
@@ -321,9 +342,15 @@ export function renderDrawio(layout: LayoutResult, title = 'Diagram'): string {
     resourceGeom.set(r.id, { x: r.x, y: r.y, width: r.width, height: r.height });
   }
 
+  // Build container bounds map (for cross-container waypoint boundary injection)
+  const containerBounds = new Map<string, { x: number; y: number; width: number; height: number }>();
+  for (const c of allContainers) {
+    containerBounds.set(c.id, { x: c.x, y: c.y, width: c.width, height: c.height });
+  }
+
   // Connections
   for (const conn of layout.connections) {
-    cells.push(renderConnectionCell(conn, resourceParentMap, absPos, resourceGeom));
+    cells.push(renderConnectionCell(conn, resourceParentMap, absPos, resourceGeom, containerBounds));
   }
 
   return [
