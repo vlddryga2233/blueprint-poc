@@ -376,6 +376,8 @@ export async function computeLayout(input: DiagramInput): Promise<LayoutResult> 
         source: domainConn.source,
         target: domainConn.target,
         label: domainConn.label,
+        type: domainConn.type,
+        protocol: domainConn.protocol,
         points,
         meta: domainConn.meta,
       });

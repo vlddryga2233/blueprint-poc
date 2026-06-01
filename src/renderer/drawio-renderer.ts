@@ -12,6 +12,7 @@ import type {
 // ─── Style maps ───────────────────────────────────────────────────────────────
 
 const RESOURCE_SHAPE: Record<ResourceType, string> = {
+  // ── Legacy generic types ──────────────────────────────────────────────────
   service:      'rounded=1;arcSize=10;',
   database:     'shape=cylinder3;direction=south;',
   queue:        'shape=mxgraph.flowchart.queue;',
@@ -20,9 +21,60 @@ const RESOURCE_SHAPE: Record<ResourceType, string> = {
   storage:      'shape=mxgraph.flowchart.direct_data;',
   function:     'rounded=1;arcSize=50;',
   generic:      'rounded=1;arcSize=10;',
+  // ── Compute ───────────────────────────────────────────────────────────────
+  server:       'rounded=1;arcSize=10;',
+  container:    'rounded=1;arcSize=10;',
+  // ── Serverless ────────────────────────────────────────────────────────────
+  lambda:              'rounded=1;arcSize=50;',
+  'cloud-function':    'rounded=1;arcSize=50;',
+  dataflow:            'shape=mxgraph.flowchart.process;',
+  'glue-job':          'shape=mxgraph.flowchart.process;',
+  // ── Relational Databases ──────────────────────────────────────────────────
+  postgres:     'shape=cylinder3;direction=south;',
+  mssql:        'shape=cylinder3;direction=south;',
+  mysql:        'shape=cylinder3;direction=south;',
+  oracle:       'shape=cylinder3;direction=south;',
+  // ── NoSQL / Analytical Databases ──────────────────────────────────────────
+  bigquery:     'shape=cylinder3;direction=south;',
+  redis:        'shape=cylinder3;direction=south;',
+  elastic:      'shape=cylinder3;direction=south;',
+  mongodb:      'shape=cylinder3;direction=south;',
+  documentdb:   'shape=cylinder3;direction=south;',
+  firestore:    'shape=cylinder3;direction=south;',
+  // ── API ───────────────────────────────────────────────────────────────────
+  'google-api': 'rhombus;',
+  // ── Managed Services ──────────────────────────────────────────────────────
+  'aws-managed-service': 'rounded=1;arcSize=10;',
+  'gcp-managed-service': 'rounded=1;arcSize=10;',
+  // ── Network ───────────────────────────────────────────────────────────────
+  'ext-alb':            'triangle;direction=south;',
+  'int-alb':            'triangle;direction=south;',
+  'ext-nlb':            'triangle;direction=south;',
+  'int-nlb':            'triangle;direction=south;',
+  'cloud-nat':          'ellipse;',
+  'nat-gateway':        'ellipse;',
+  'vpc-endpoint':       'ellipse;',
+  'interface-endpoint': 'ellipse;',
+  imperva:              'shape=mxgraph.cisco.firewalls.generic_firewall;',
+  // ── Platform ──────────────────────────────────────────────────────────────
+  jenkins:             'rounded=1;arcSize=10;',
+  'artifact-registry': 'rounded=1;arcSize=10;',
+  // ── Message Brokers ───────────────────────────────────────────────────────
+  kafka:  'shape=mxgraph.flowchart.queue;',
+  pubsub: 'shape=mxgraph.flowchart.queue;',
+  sns:    'shape=mxgraph.flowchart.queue;',
+  sqs:    'shape=mxgraph.flowchart.queue;',
+  // ── Storage ───────────────────────────────────────────────────────────────
+  'gcs-bucket': 'shape=mxgraph.flowchart.direct_data;',
+  's3-bucket':  'shape=mxgraph.flowchart.direct_data;',
+  nfs:          'shape=mxgraph.flowchart.direct_data;',
+  netapp:       'shape=mxgraph.flowchart.direct_data;',
+  'smb-share':  'shape=mxgraph.flowchart.direct_data;',
+  fsx:          'shape=mxgraph.flowchart.direct_data;',
 };
 
 const RESOURCE_COLORS: Record<ResourceType, { fill: string; stroke: string }> = {
+  // ── Legacy generic types ──────────────────────────────────────────────────
   service:      { fill: '#DBEAFE', stroke: '#3B82F6' },
   database:     { fill: '#D1FAE5', stroke: '#10B981' },
   queue:        { fill: '#FEF3C7', stroke: '#F59E0B' },
@@ -31,6 +83,56 @@ const RESOURCE_COLORS: Record<ResourceType, { fill: string; stroke: string }> = 
   storage:      { fill: '#E0F2FE', stroke: '#0EA5E9' },
   function:     { fill: '#FFF7ED', stroke: '#F97316' },
   generic:      { fill: '#F3F4F6', stroke: '#6B7280' },
+  // ── Compute ───────────────────────────────────────────────────────────────
+  server:       { fill: '#F3F4F6', stroke: '#02111B' },
+  container:    { fill: '#EFF6FF', stroke: '#2563EB' },
+  // ── Serverless ────────────────────────────────────────────────────────────
+  lambda:              { fill: '#FFF7ED', stroke: '#F97316' },
+  'cloud-function':    { fill: '#FFF7ED', stroke: '#F97316' },
+  dataflow:            { fill: '#EDE9FE', stroke: '#7C3AED' },
+  'glue-job':          { fill: '#FEF3C7', stroke: '#D97706' },
+  // ── Relational Databases ──────────────────────────────────────────────────
+  postgres:     { fill: '#FCE0EE', stroke: '#CC0066' },
+  mssql:        { fill: '#ECFCCB', stroke: '#76B041' },
+  mysql:        { fill: '#CCFBF1', stroke: '#17BEBB' },
+  oracle:       { fill: '#FEE9E2', stroke: '#E4572E' },
+  // ── NoSQL / Analytical Databases ──────────────────────────────────────────
+  bigquery:     { fill: '#E0F0FB', stroke: '#90C2E7' },
+  redis:        { fill: '#E0EFF5', stroke: '#4E8098' },
+  elastic:      { fill: '#D4EDEB', stroke: '#0B5351' },
+  mongodb:      { fill: '#F3F4F6', stroke: '#02111B' },
+  documentdb:   { fill: '#EDE8E3', stroke: '#8F8073' },
+  firestore:    { fill: '#EDE8E3', stroke: '#8F8073' },
+  // ── API ───────────────────────────────────────────────────────────────────
+  'google-api': { fill: '#FEF9C3', stroke: '#4285F4' },
+  // ── Managed Services ──────────────────────────────────────────────────────
+  'aws-managed-service': { fill: '#FFF7ED', stroke: '#FF9900' },
+  'gcp-managed-service': { fill: '#FEF9C3', stroke: '#4285F4' },
+  // ── Network ───────────────────────────────────────────────────────────────
+  'ext-alb':            { fill: '#FCE7F3', stroke: '#EC4899' },
+  'int-alb':            { fill: '#FCE7F3', stroke: '#EC4899' },
+  'ext-nlb':            { fill: '#F5E9FE', stroke: '#9333EA' },
+  'int-nlb':            { fill: '#F5E9FE', stroke: '#9333EA' },
+  'cloud-nat':          { fill: '#F0FDF4', stroke: '#16A34A' },
+  'nat-gateway':        { fill: '#FFF7ED', stroke: '#FF9900' },
+  'vpc-endpoint':       { fill: '#EFF6FF', stroke: '#2563EB' },
+  'interface-endpoint': { fill: '#EFF6FF', stroke: '#2563EB' },
+  imperva:              { fill: '#FEF2F2', stroke: '#DC2626' },
+  // ── Platform ──────────────────────────────────────────────────────────────
+  jenkins:             { fill: '#FFF7ED', stroke: '#F0D6B0' },
+  'artifact-registry': { fill: '#EFF6FF', stroke: '#4285F4' },
+  // ── Message Brokers ───────────────────────────────────────────────────────
+  kafka:  { fill: '#FEF3C7', stroke: '#F4AC32' },
+  pubsub: { fill: '#F3F4F6', stroke: '#02111B' },
+  sns:    { fill: '#F3F4F6', stroke: '#02111B' },
+  sqs:    { fill: '#F3F4F6', stroke: '#02111B' },
+  // ── Storage ───────────────────────────────────────────────────────────────
+  'gcs-bucket': { fill: '#FDE8F8', stroke: '#C084A8' },
+  's3-bucket':  { fill: '#EDE0DD', stroke: '#764134' },
+  nfs:          { fill: '#EAE5EE', stroke: '#372248' },
+  netapp:       { fill: '#EAE5EE', stroke: '#372248' },
+  'smb-share':  { fill: '#EAE5EE', stroke: '#372248' },
+  fsx:          { fill: '#EAE5EE', stroke: '#372248' },
 };
 
 const PROJECT_COLORS: Record<ProjectType, { fill: string; stroke: string; dashed: boolean }> = {
@@ -40,11 +142,15 @@ const PROJECT_COLORS: Record<ProjectType, { fill: string; stroke: string; dashed
   region:    { fill: '#FDF4FF', stroke: '#9333EA', dashed: true  },
   zone:      { fill: '#FFF7ED', stroke: '#EA580C', dashed: true  },
   generic:   { fill: '#F9FAFB', stroke: '#9CA3AF', dashed: true  },
+  // ── Provider-specific ────────────────────────────────────────────────────
+  'gcp-project': { fill: '#FEF9C3', stroke: '#02111B', dashed: true  },
+  'gke-space':   { fill: '#EFF6FF', stroke: '#02111B', dashed: false },
+  'aws-account': { fill: '#FFF7ED', stroke: '#02111B', dashed: true  },
 };
 
 const CLOUD_COLORS: Record<CloudProvider, { fill: string; stroke: string }> = {
-  gcp:           { fill: '#FEF9C3', stroke: '#CA8A04' },
-  aws:           { fill: '#FFF7ED', stroke: '#F97316' },
+  gcp:           { fill: '#FEF9C3', stroke: '#4285F4' },
+  aws:           { fill: '#FFF7ED', stroke: '#FF9900' },
   azure:         { fill: '#EFF6FF', stroke: '#2563EB' },
   'on-premise':  { fill: '#F0FDF4', stroke: '#16A34A' },
   generic:       { fill: '#F9FAFB', stroke: '#9CA3AF' },
@@ -71,12 +177,15 @@ function buildResourceStyle(resource: LayoutResource): string {
 
 function buildProjectStyle(project: LayoutProject): string {
   const meta   = (project.meta ?? {}) as Record<string, unknown>;
-  const fill   = typeof meta.fill   === 'string' ? meta.fill   : 'default';
-  const stroke = typeof meta.stroke === 'string' ? meta.stroke : 'default';
+  const colors = PROJECT_COLORS[project.type] ?? PROJECT_COLORS.generic;
+  const fill   = typeof meta.fill   === 'string' ? meta.fill   : colors.fill;
+  const stroke = typeof meta.stroke === 'string' ? meta.stroke : colors.stroke;
+  const dashed = colors.dashed ? 'dashed=1;dashPattern=6 3;' : '';
 
   return [
     'rounded=0;arcSize=3;',
     `fillColor=${fill};strokeColor=${stroke};`,
+    dashed,
     'verticalAlign=top;align=right;spacingLeft=8;',
     'fontSize=16;fontStyle=0;fontFamily=Helvetica;',
     'swimlaneLine=0;container=1;collapsible=0;',
@@ -113,6 +222,27 @@ function buildCloudStyle(cloud: LayoutCloud): string {
 
 const EDGE_STYLE =
   'edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;strokeColor=#6B7280;strokeWidth=3;startArrow=oval;startFill=1;endArrow=block;endFill=1;';
+
+// ─── Connection color maps ────────────────────────────────────────────────────
+
+const CONNECTION_TYPE_COLORS: Record<string, string> = {
+  protocol:       '#6B7280',
+  permission:     '#7C3AED',
+  dataflow:       '#0EA5E9',
+  workflow:       '#10B981',
+  'out-of-scope': '#D1D5DB',
+};
+
+const PROTOCOL_COLORS: Record<string, string> = {
+  https:        '#000000',
+  smtp:         '#F46036',
+  smb:          '#372248',
+  nfs:          '#372248',
+  ssh:          '#CC2936',
+  rdp:          '#CC2936',
+  'custom-tcp': '#4C5B5C',
+  'custom-udp': '#6A6262',
+};
 
 // ─── XML helpers ──────────────────────────────────────────────────────────────
 
@@ -172,9 +302,23 @@ function renderConnectionCell(
   containerBounds: Map<string, { x: number; y: number; width: number; height: number }>,
 ): string {
   const meta  = (conn.meta ?? {}) as Record<string, unknown>;
-  const color = typeof meta.color === 'string' ? meta.color : '#6B7280';
   const width = typeof meta.width === 'number' ? meta.width : 3;
-  const dash  = typeof meta.dash  === 'string' ? `dashed=1;dashPattern=${meta.dash};` : '';
+
+  // Resolve edge color: protocol → connection type → meta.color → default
+  let color = '#6B7280';
+  if (conn.protocol && PROTOCOL_COLORS[conn.protocol]) {
+    color = PROTOCOL_COLORS[conn.protocol];
+  } else if (conn.type && CONNECTION_TYPE_COLORS[conn.type]) {
+    color = CONNECTION_TYPE_COLORS[conn.type];
+  } else if (typeof meta.color === 'string') {
+    color = meta.color;
+  }
+
+  // Dashed: out-of-scope connection type, or explicit meta.dash
+  const isOutOfScope = conn.type === 'out-of-scope';
+  const dash = isOutOfScope
+    ? 'dashed=1;dashPattern=8 4;'
+    : (typeof meta.dash === 'string' ? `dashed=1;dashPattern=${meta.dash};` : '');
 
   const srcParent = resourceParentMap.get(conn.source) ?? '1';
   const tgtParent = resourceParentMap.get(conn.target) ?? '1';

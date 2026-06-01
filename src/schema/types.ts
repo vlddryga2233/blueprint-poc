@@ -34,6 +34,10 @@ export const ProjectTypeSchema = z.enum([
   'region',
   'zone',
   'generic',
+  // ── Provider-specific project types ──────────────────────────
+  'gcp-project',
+  'gke-space',
+  'aws-account',
 ]);
 export type ProjectType = z.infer<typeof ProjectTypeSchema>;
 
@@ -58,6 +62,7 @@ export type DiagramProject = z.infer<typeof ProjectSchema>;
 // ─── Resource ────────────────────────────────────────────────────────────────
 
 export const ResourceTypeSchema = z.enum([
+  // ── Legacy generic types (kept for backward compatibility) ──
   'service',
   'database',
   'queue',
@@ -66,6 +71,56 @@ export const ResourceTypeSchema = z.enum([
   'storage',
   'function',
   'generic',
+  // ── Compute ──────────────────────────────────────────────────
+  'server',
+  'container',
+  // ── Serverless ───────────────────────────────────────────────
+  'lambda',
+  'cloud-function',
+  'dataflow',
+  'glue-job',
+  // ── Relational Databases ─────────────────────────────────────
+  'postgres',
+  'mssql',
+  'mysql',
+  'oracle',
+  // ── NoSQL / Analytical Databases ─────────────────────────────
+  'bigquery',
+  'redis',
+  'elastic',
+  'mongodb',
+  'documentdb',
+  'firestore',
+  // ── API ──────────────────────────────────────────────────────
+  'google-api',
+  // ── Managed Services ─────────────────────────────────────────
+  'aws-managed-service',
+  'gcp-managed-service',
+  // ── Network ──────────────────────────────────────────────────
+  'ext-alb',
+  'int-alb',
+  'ext-nlb',
+  'int-nlb',
+  'cloud-nat',
+  'nat-gateway',
+  'vpc-endpoint',
+  'interface-endpoint',
+  'imperva',
+  // ── Platform ─────────────────────────────────────────────────
+  'jenkins',
+  'artifact-registry',
+  // ── Message Brokers ──────────────────────────────────────────
+  'kafka',
+  'pubsub',
+  'sns',
+  'sqs',
+  // ── Storage ──────────────────────────────────────────────────
+  'gcs-bucket',
+  's3-bucket',
+  'nfs',
+  'netapp',
+  'smb-share',
+  'fsx',
 ]);
 export type ResourceType = z.infer<typeof ResourceTypeSchema>;
 
@@ -94,6 +149,10 @@ export const ConnectionSchema = z.object({
   sourcePort: z.enum(['north', 'south', 'east', 'west']).optional(),
   /** Which side of the target resource the connection arrives at */
   targetPort: z.enum(['north', 'south', 'east', 'west']).optional(),
+  /** Semantic type of the connection — drives default edge styling */
+  type: z.enum(['protocol', 'permission', 'dataflow', 'workflow', 'out-of-scope']).optional(),
+  /** Network protocol — further refines color when type is 'protocol' */
+  protocol: z.enum(['https', 'smtp', 'smb', 'nfs', 'ssh', 'rdp', 'custom-tcp', 'custom-udp']).optional(),
   meta: z.record(z.string(), z.unknown()).optional(),
 });
 export type DiagramConnection = z.infer<typeof ConnectionSchema>;
@@ -143,6 +202,8 @@ export interface LayoutConnection {
   source: string;
   target: string;
   label?: string;
+  type?: string;
+  protocol?: string;
   /** Ordered list of bend points defining the orthogonal path */
   points: Point[];
   meta?: Record<string, unknown>;
